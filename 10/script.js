@@ -1038,7 +1038,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (totalDiscountRate > 0) {
                 finalCost = originalBaseCost * (1 - totalDiscountRate);
             }
-            const isFutureDiscounted = g_halfCostFuture && n <= 19 && (equipLvlNum === 160 || equipLvlNum >= 200);
             const highlightStyle = (totalDiscountRate > 0) ? 'color:#d35400; font-weight:bold;' : '';
             costsHtml += `<tr><td>${n} → ${n+1}</td><td><span style="${highlightStyle}">${Math.round(finalCost).toLocaleString()}</span></td></tr>`;
         }
