@@ -82,22 +82,10 @@ const enhancementCosts = {
     '130': [62000, 123100, 184100, 245100, 306100, 367200, 428200, 489200, 550300, 611300, 2495300, 5738100, 10449700, 17398100, 30754400, 19586000, 23069100, 26918600, 31149300, 35776100],
     '140': [77200, 153400, 229700, 305900, 382100, 458300, 534600, 610800, 687000, 763200, 3116400, 7166500, 13051200, 21729500, 38411200, 39138900, 48020200, 61127200, 172905500, 297882700, 50974700, 92474100, 65166700, 73102200, 81620200, 90737500, 100471000, 110837000, 121851900, 133531800],
     '150': [94800, 188500, 282300, 376000, 469800, 563500, 657300, 751000, 844800, 938500, 3832800, 8814200, 16052200, 26726100, 47243900, 48139000, 59062500, 75183500, 212666000, 366382500, 62696400, 113738800, 80152000, 89912300, 100389000, 111603000, 123574700, 136324400, 149872300, 164238100],
-    '160': [114800, 228600, 342300, 456100, 569900, 683700, 797400, 911200, 1025000, 1138800, 4651300, 10697000, 19481200, 32435400, 57336400, 58422700, 71679800, 91244700, 258097500, 444652400, 76090000, 138036600, 97274600, 109120000, 121834900, 135444400, 149973700, 165447100, 181889200, 199324000],
-    '200': [223200, 445400, 667700, 889900, 1112100, 1334300, 1556600, 1778800, 2001000, 2223200, 9083700, 20891500, 38048200, 63349500, 111984100, 114105800, 139998700, 178211400, 504095800, 868460800, 148612400, 269601800, 189988600, 213124000, 237957700, 264539000, 292916400, 323138000, 355251400, 389303700],
-    '250': [435000, 869100, 1303100, 1737100, 2171100, 2605200, 3039200, 3473200, 3907300, 4341300, 17740600, 40802800, 74312000, 123728500, 218718100, 222861900, 273434000, 348068200, 984561100, 1696211500, 387009800, 438804400, 494760300, 555008800, 619680000, 688902000, 762801400, 841503600, 925132300, 1013810000],
+    '160': [103300, 205700, 308100, 410500, 512900, 615300, 717700, 820100, 922500, 1024900, 4186200, 9627300, 17533100, 29191900, 51602800, 52580400, 64511800, 82120200, 232287800, 400187200, 76090000, 138036600, 97274600, 109120000, 121834900, 135444400, 149973700, 165447100, 181889200, 199324000],
+    '200': [111600, 222700, 333900, 445000, 556100, 667200, 778300, 889400, 1000500, 1111600, 4541900, 10445800, 19024100, 31674800, 55992100, 57052900, 69999400, 89105700, 252047900, 434230400, 148612400, 269601800, 189988600, 213124000, 237957700, 264539000, 292916400, 323138000, 355251400, 389303700],
+    '250': [217500, 434600, 651600, 868600, 1085600, 1302600, 1519600, 1736600, 1953700, 2170700, 8870300, 20401400, 37156000, 61864300, 109359100, 111431000, 136717000, 174034100, 492280600, 848105800, 387009800, 438804400, 494760300, 555008800, 619680000, 688902000, 762801400, 841503600, 925132300, 1013810000],
 };
-
-// 基礎強化費用計算：160等裝備 0→1 ~ 19→20 星減10%；200/250等裝備減50%
-function getStarBaseCost(equipLevel, n) {
-    const base = enhancementCosts[equipLevel][n];
-    if (base === undefined) return base;
-    if (n <= 19) {
-        const lvl = parseInt(equipLevel, 10);
-        if (lvl >= 200) return base * 0.5;
-        if (lvl === 160) return base * 0.9;
-    }
-    return base;
-}
 
 const SETTINGS_KEY = 'starforceSimulatorSettings_v6';
 
@@ -379,7 +367,7 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
                 }
             };
 
-            const originalBaseCost = getStarBaseCost(equipLevel, n);
+            const originalBaseCost = enhancementCosts[equipLevel][n];
             let totalDiscountRate = 0;
             if (costDiscount) totalDiscountRate += 0.30;
             if (n <= 16) totalDiscountRate += vipDiscount;
@@ -466,7 +454,7 @@ function extrapolateMDPStep(baseMDP, n, equipLevel, compensationPrice, activePro
 
     const probs = activeProbabilities[n];
     const p = probs.success, r = probs.destroy;
-    const rawC = getStarBaseCost(equipLevel, n);
+    const rawC = enhancementCosts[equipLevel][n];
     const c = costDiscount ? rawC * 0.7 : rawC;
 
     const ts = 22;
@@ -667,6 +655,7 @@ function simulateTrialMDP(equipLevel, targetStar, compensationPrice, policyArray
     }
     return { totalCost, totalDestroys, totalEnhancementCost, totalDestructionCost, totalCouponCost, log, aborted: false };
 }
+
 
 document.addEventListener('DOMContentLoaded', () => {
     
@@ -1013,7 +1002,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const maxStar = enhancementCosts[equipLevel].length;
         dom.dataTablesTitle.textContent = "基礎數據參考 (基於當前設定)";
 
-        const equipLvlNum = parseInt(equipLevel, 10);
         const costsMods = [];
         if (costDiscount) costsMods.push('活動30%折扣');
         if (vipDiscount > 0) costsMods.push(`VIP ${Math.round(vipDiscount * 100)}%折扣`);
@@ -1030,7 +1018,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
         let costsHtml = '<table class="data-table"><thead><tr><th>星等</th><th>強化費用(楓幣)</th></tr></thead><tbody>';
         for(let n = 0; n < maxStar; n++) {
-            const originalBaseCost = getStarBaseCost(equipLevel, n);
+            const originalBaseCost = enhancementCosts[equipLevel][n];
             let finalCost = originalBaseCost;
             let totalDiscountRate = 0;
             if (costDiscount) totalDiscountRate += 0.30;
@@ -1670,7 +1658,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         calculateEfficiency();
     }
-
+    
     async function runSimulation() {
         if (typeof gtag === 'function') {
             gtag('event', 'click_simulation', {
