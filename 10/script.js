@@ -87,13 +87,17 @@ const enhancementCosts = {
     '250': [435000, 869100, 1303100, 1737100, 2171100, 2605200, 3039200, 3473200, 3907300, 4341300, 17740600, 40802800, 74312000, 123728500, 218718100, 222861900, 273434000, 348068200, 984561100, 1696211500, 387009800, 438804400, 494760300, 555008800, 619680000, 688902000, 762801400, 841503600, 925132300, 1013810000],
 };
 
-// 未來改版預覽：200/250 等裝備 0→1 ~ 19→20 星基礎強化費用減半（預設關閉＝現行版本，不寫入存檔）
+// 未來改版預覽：160等裝備 0→1 ~ 19→20 星基礎費用減10%；200/250等裝備減50%（預設關閉＝現行版本，不寫入存檔）
 let g_halfCostFuture = false;
 
 function getStarBaseCost(equipLevel, n) {
     const base = enhancementCosts[equipLevel][n];
     if (base === undefined) return base;
-    if (g_halfCostFuture && parseInt(equipLevel, 10) >= 200 && n <= 19) return base / 2;
+    if (g_halfCostFuture && n <= 19) {
+        const lvl = parseInt(equipLevel, 10);
+        if (lvl >= 200) return base * 0.5;
+        if (lvl === 160) return base * 0.9;
+    }
     return base;
 }
 
@@ -666,7 +670,6 @@ function simulateTrialMDP(equipLevel, targetStar, compensationPrice, policyArray
     return { totalCost, totalDestroys, totalEnhancementCost, totalDestructionCost, totalCouponCost, log, aborted: false };
 }
 
-
 document.addEventListener('DOMContentLoaded', () => {
     
     const globalTooltip = document.createElement('div');
@@ -1012,8 +1015,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const maxStar = enhancementCosts[equipLevel].length;
         dom.dataTablesTitle.textContent = "基礎數據參考 (基於當前設定)";
 
+        const equipLvlNum = parseInt(equipLevel, 10);
         const costsMods = [];
-        if (g_halfCostFuture && parseInt(equipLevel, 10) >= 200) costsMods.push('未來改版：0~19星基礎費用減半');
+        if (g_halfCostFuture) {
+            if (equipLvlNum >= 200) costsMods.push('未來改版：0~19星基礎費用減50%');
+            else if (equipLvlNum === 160) costsMods.push('未來改版：0~19星基礎費用減10%');
+        }
         if (costDiscount) costsMods.push('活動30%折扣');
         if (vipDiscount > 0) costsMods.push(`VIP ${Math.round(vipDiscount * 100)}%折扣`);
         dom.costsTableTitle.innerHTML = costsMods.length > 0
@@ -1037,7 +1044,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (totalDiscountRate > 0) {
                 finalCost = originalBaseCost * (1 - totalDiscountRate);
             }
-            const highlightStyle = (totalDiscountRate > 0) ? 'color:#d35400; font-weight:bold;' : '';
+            const isFutureDiscounted = g_halfCostFuture && n <= 19 && (equipLvlNum === 160 || equipLvlNum >= 200);
+            const highlightStyle = (totalDiscountRate > 0 || isFutureDiscounted) ? 'color:#d35400; font-weight:bold;' : '';
             costsHtml += `<tr><td>${n} → ${n+1}</td><td><span style="${highlightStyle}">${Math.round(finalCost).toLocaleString()}</span></td></tr>`;
         }
         costsHtml += '</tbody></table>';
@@ -1669,7 +1677,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         calculateEfficiency();
     }
-    
+
     async function runSimulation() {
         if (typeof gtag === 'function') {
             gtag('event', 'click_simulation', {
@@ -2072,6 +2080,37 @@ document.addEventListener('DOMContentLoaded', () => {
             const modeLabel = document.getElementById('future-half-cost-mode-label');
             if (modeLabel) modeLabel.textContent = g_halfCostFuture ? '未來改版（預覽）' : '現行版本';
             document.body.classList.toggle('future-half-cost-on', g_halfCostFuture);
+
+            // 若「基礎數據參考」區塊目前已顯示，切換開關時直接同步更新成本表
+            if (!dom.dataTablesContainer.classList.contains('hidden')) {
+                const equipLevel = dom.equipLevelSelect.value;
+                const costDiscount = dom.costDiscountCheckbox.checked;
+                const vipDiscount = parseFloat(dom.vipDiscountSelect.value);
+                const compensationPrice = parseFloat(dom.compensationPriceInput.value) || 0;
+                const traceDiscount = dom.traceDiscountCheckbox.checked;
+
+                let activeProbabilities = JSON.parse(JSON.stringify(starProbabilities));
+                if (dom.guaranteedSuccessCheckbox.checked) {
+                    [5, 10, 15].forEach(star => {
+                        if (activeProbabilities[star]) {
+                            activeProbabilities[star] = { success: 1.0, destroy: 0, keep: 0 };
+                        }
+                    });
+                }
+                if (dom.reduceDestructionCheckbox.checked) {
+                    activeProbabilities = activeProbabilities.map((probs, n) => {
+                        if (n <= 21 && probs.destroy > 0) {
+                            const newProbs = { ...probs };
+                            const reducedDestroyProb = newProbs.destroy * 0.3;
+                            newProbs.destroy *= 0.7;
+                            newProbs.keep += reducedDestroyProb;
+                            return newProbs;
+                        }
+                        return probs;
+                    });
+                }
+                displayDataTables(equipLevel, costDiscount, vipDiscount, activeProbabilities, compensationPrice, traceDiscount);
+            }
         });
     }
     dom.equipLevelSelect.addEventListener('change', updateTargetStarOptions);
