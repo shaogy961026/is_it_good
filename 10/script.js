@@ -656,6 +656,91 @@ function simulateTrialMDP(equipLevel, targetStar, compensationPrice, policyArray
     return { totalCost, totalDestroys, totalEnhancementCost, totalDestructionCost, totalCouponCost, log, aborted: false };
 }
 
+// ============================================================================
+// 自訂路徑專用輔助函式
+// 原則：不修改主策略的任何函式（solveMDPExact / extrapolateMDPStep / simulateTrialMDP），
+//       只在外層包裝重用，讓自訂路徑與主策略走同一套計算規則。
+// ============================================================================
+
+// 自訂路徑 29/30★ 外推：與 extrapolateMDPStep 相同的閉合公式，
+// 差別只在「破壞後去哪裡」改為遵守使用者設定（該星的復原方式 + 炸裝後跳躍券）。
+// 在 forcedRec='auto'、recoveryJump=null 時，結果與 extrapolateMDPStep(K=0) 完全相同。
+function extrapolateCustomStep(baseMDP, n, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRec, recoveryJump) {
+    const V   = [...baseMDP.V];
+    const Var = [...baseMDP.Var];
+    const D   = [...baseMDP.D];
+    const CPN = [...baseMDP.CPN];
+    const EQ  = [...baseMDP.EQ];
+    const Policy = [...baseMDP.Policy];
+
+    const probs = activeProbabilities[n];
+    const p = probs.success, r = probs.destroy;
+    const rawC = enhancementCosts[equipLevel][n];
+    const c = costDiscount ? rawC * 0.7 : rawC;
+
+    // 選項一：補一件空裝回 12★（若有設定炸裝後跳躍券，則再用券跳至指定星數）
+    const opt12 = {
+        rec: '12',
+        imm: compensationPrice + (recoveryJump ? recoveryJump.cost : 0),
+        dest: recoveryJump ? recoveryJump.target : 12,
+        cpn: recoveryJump ? recoveryJump.cost : 0,
+        eq: compensationPrice
+    };
+    // 選項二：完全復原至 22★
+    const ts = 22;
+    const recData22 = TRACE_RECOVERY_COSTS[ts];
+    const traceMesos22 = getTraceMesos(ts, equipLevel, traceDiscount);
+    const optFull = (recData22 && traceMesos22 !== Infinity)
+        ? { rec: 'full', imm: recData22.equips * compensationPrice + traceMesos22, dest: ts, cpn: 0, eq: recData22.equips * compensationPrice }
+        : null;
+
+    // 與 solveMDPExact 的自訂邏輯一致：full=強制完全復原、auto=比較期望成本取小、其他=降回 12★
+    let opt = opt12;
+    if (optFull && forcedRec === 'full') opt = optFull;
+    else if (optFull && forcedRec === 'auto') {
+        opt = (optFull.imm + V[optFull.dest] < opt12.imm + V[opt12.dest]) ? optFull : opt12;
+    }
+
+    const R_total = opt.imm + V[opt.dest];
+    const R_var   = Var[opt.dest];
+    const V_extra   = (c + r * R_total) / p;
+    const D_extra   = r * (1 + D[opt.dest]) / p;
+    const CPN_extra = r * (opt.cpn + CPN[opt.dest]) / p;
+    const EQ_extra  = r * (opt.eq + EQ[opt.dest]) / p;
+    const k_prob = 1 - p - r;
+    const Var_extra = (p * Math.pow(c - V_extra, 2) + k_prob * c * c + r * Math.pow(c + R_total, 2) + r * R_var) / p;
+
+    for (let i = 0; i < n; i++) {
+        V[i]   += V_extra;
+        D[i]   += D_extra;
+        CPN[i] += CPN_extra;
+        EQ[i]  += EQ_extra;
+        Var[i] += Var_extra;
+    }
+    V[n] = V_extra; Var[n] = Var_extra; D[n] = D_extra; CPN[n] = CPN_extra; EQ[n] = EQ_extra;
+    Policy[n] = { type: 'sf', name: '直接強化(不防爆)', recChoice: opt.rec, cost: c };
+
+    return { V, Var, D, CPN, EQ, Policy, recoveryJump: baseMDP.recoveryJump };
+}
+
+// 自訂路徑單次模擬：「初始跳躍」只在開局用一次。
+// 做法是讓模擬第一次讀取起始星的策略時回傳跳躍動作，之後一律回傳原本的策略，
+// 因此炸裝後回到同一星數時不會再次使用初始跳躍券。實際模擬仍由 simulateTrialMDP 執行。
+function simulateCustomTrial(equipLevel, targetStar, compensationPrice, policyArray, initialJumpAct, costDiscount, vipDiscount, activeProbabilities, startStar, keepLog, recoveryJump, traceDiscount) {
+    let policyView = policyArray;
+    if (initialJumpAct) {
+        let used = false;
+        const startKey = String(startStar);
+        policyView = new Proxy(policyArray, {
+            get(target, prop) {
+                if (!used && prop === startKey) { used = true; return initialJumpAct; }
+                return target[prop];
+            }
+        });
+    }
+    return simulateTrialMDP(equipLevel, targetStar, compensationPrice, policyView, costDiscount, vipDiscount, activeProbabilities, startStar, keepLog, recoveryJump, traceDiscount);
+}
+
 
 document.addEventListener('DOMContentLoaded', () => {
     
@@ -1887,45 +1972,39 @@ document.addEventListener('DOMContentLoaded', () => {
             const customData = getCustomPathData();
 
             if (customData) {
-                const { startStar, forcedStarMethods, forcedRecoveryMethods } = customData;
+                const { startStar, forcedRecoveryMethods } = customData;
+
+                // 與主策略使用同一個求解器；初始跳躍不交給求解器改寫策略表，改在外層處理（只在開局用一次）
+                const solveData = { ...customData, initialJump: null };
 
                 let customMDP;
                 if (targetStar >= 29) {
-                    const customData28 = { ...customData, initialJump: null };
                     const base28 = solveMDPExact(
                         28, equipLevel, compensationPrice, couponPrices, specialCouponPrices,
-                        costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, customData28
+                        costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, solveData
                     );
-                    customMDP = extrapolateMDPStep(base28, 28, equipLevel, compensationPrice, activeProbabilities, 0, costDiscount, traceDiscount);
+                    customMDP = extrapolateCustomStep(base28, 28, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRecoveryMethods[28], base28.recoveryJump);
                     if (targetStar >= 30) {
-                        customMDP = extrapolateMDPStep(customMDP, 29, equipLevel, compensationPrice, activeProbabilities, 0, costDiscount, traceDiscount);
+                        customMDP = extrapolateCustomStep(customMDP, 29, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRecoveryMethods[29], customMDP.recoveryJump);
                     }
-                    if (customData.initialJump) {
-                        const jt = customData.initialJump;
-                        const jc = couponPrices[jt] || 0;
-                        const ss = customData.startStar;
-                        customMDP.V[ss]   = jc + customMDP.V[jt];
-                        customMDP.Var[ss] = customMDP.Var[jt];
-                        customMDP.D[ss]   = customMDP.D[jt];
-                        customMDP.CPN[ss] = jc + customMDP.CPN[jt];
-                        customMDP.EQ[ss]  = customMDP.EQ[jt];
-                        customMDP.Policy[ss] = { type: 'coupon', target: jt, cost: jc, name: `使用${jt}星券` };
-                    }
-                    customMDP.recoveryJump = customData.recoveryJump
-                        ? { target: customData.recoveryJump, cost: couponPrices[customData.recoveryJump] || 0 }
-                        : null;
                 } else {
                     customMDP = solveMDPExact(
                         targetStar, equipLevel, compensationPrice, couponPrices, specialCouponPrices,
-                        costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, customData
+                        costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, solveData
                     );
                 }
 
+                const initialJumpAct = customData.initialJump
+                    ? { type: 'coupon', target: customData.initialJump, cost: couponPrices[customData.initialJump] || 0, name: `使用${customData.initialJump}星券` }
+                    : null;
+                const theoryStar = initialJumpAct ? initialJumpAct.target : startStar;
+                const initialJumpCost = initialJumpAct ? initialJumpAct.cost : 0;
+
                 const theoreticalResult = {
-                    totalCost: customMDP.V[startStar],
-                    totalDestructions: customMDP.D[startStar],
-                    totalCouponCost: customMDP.CPN[startStar],
-                    totalEquipCost: customMDP.EQ[startStar]
+                    totalCost: initialJumpCost + customMDP.V[theoryStar],
+                    totalDestructions: customMDP.D[theoryStar],
+                    totalCouponCost: initialJumpCost + customMDP.CPN[theoryStar],
+                    totalEquipCost: customMDP.EQ[theoryStar]
                 };
 
                 let customStats = null, customFirstRunLog = null, customAllCosts = null, customAllDestroys = null;
@@ -1937,7 +2016,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (g_simulationAborted || (Date.now() - customSimStart) > SIMULATION_TIMEOUT) break;
                         if (j > 0 && j % 200 === 0) await new Promise(resolve => setTimeout(resolve, 0));
                         const keepLog = (j === 0);
-                        const result = simulateTrialMDP(equipLevel, targetStar, compensationPrice, customMDP.Policy, costDiscount, vipDiscount, activeProbabilities, startStar, keepLog, customMDP.recoveryJump, traceDiscount);
+                        const result = simulateCustomTrial(equipLevel, targetStar, compensationPrice, customMDP.Policy, initialJumpAct, costDiscount, vipDiscount, activeProbabilities, startStar, keepLog, customMDP.recoveryJump, traceDiscount);
                         if (result.aborted) break;
                         customRuns.costs.push(result.totalCost);
                         customRuns.destroys.push(result.totalDestroys);
@@ -1946,14 +2025,22 @@ document.addEventListener('DOMContentLoaded', () => {
                         customRuns.couponCosts.push(result.totalCouponCost);
                         if (keepLog) customFirstRunLog = result.log;
                     }
-                    if (customRuns.costs.length >= 100) {
+                    if (customRuns.costs.length >= 100 || customRuns.costs.length === numSimulations) {
                         customStats = calculateStatistics(customRuns);
-                        customAllCosts = customRuns.costs; 
+                        customAllCosts = customRuns.costs;
                         customAllDestroys = customRuns.destroys;
+                    } else {
+                        // 自訂路徑模擬未完成（超時/中斷）：與主策略超時相同處理，整體改為只顯示理論值，避免結果表因缺少模擬數據而出錯
+                        g_simulationAborted = true;
                     }
                 }
 
-                const customInitPathDesc = generatePathDescriptionMDP(startStar, targetStar, customMDP.Policy);
+                let initPolicyForDesc = customMDP.Policy;
+                if (initialJumpAct) {
+                    initPolicyForDesc = [...customMDP.Policy];
+                    initPolicyForDesc[startStar] = initialJumpAct;
+                }
+                const customInitPathDesc = generatePathDescriptionMDP(startStar, targetStar, initPolicyForDesc);
                 let recoveryPolicyForDesc = customMDP.Policy;
                 if (customMDP.recoveryJump) {
                     recoveryPolicyForDesc = [...customMDP.Policy];
