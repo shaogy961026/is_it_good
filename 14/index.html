@@ -15,6 +15,7 @@
             --danger: #c0392b;
             --warning: #d35400;
         }
+        html { scrollbar-gutter: stable; } /* 預留捲軸空間，結果出現時版面不會左右跳動 */
         body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
         .container { max-width: 1100px; margin: auto; }
         
@@ -69,7 +70,7 @@
         button:hover { background: #1E40AF; }
         button:disabled { background: #95a5a6; cursor: not-allowed; }
 
-        #stopBtn { background: var(--danger); margin-left: 0; display: none; }
+        #stopBtn { background: var(--danger); display: none; }
         #stopBtn:hover { background: #962d22; }
         #stopBtn:disabled { background: #95a5a6; }
 
@@ -627,7 +628,9 @@
             simCount = parseInt(simCountSelect.value);
         }
         
+        // 運算中隱藏「開始運算」，由「停止模擬」顯示在同一個位置
         runBtn.disabled = true;
+        runBtn.style.display = 'none';
         stopBtn.disabled = false;
         stopBtn.style.display = 'inline-block';
         btnShowPopup.style.display = 'none';
@@ -642,11 +645,15 @@
         function finish(text) {
             statusText.innerText = text;
             runBtn.disabled = false;
+            runBtn.style.display = '';
             stopBtn.style.display = 'none';
             worker.terminate();
         }
 
+        // 兩個按鈕在同一個位置，忽略剛開始的點擊，避免連點「開始運算」時誤按停止
+        const startedAt = performance.now();
         stopBtn.onclick = () => {
+            if (performance.now() - startedAt < 500) return;
             stopBtn.disabled = true;
             statusText.innerText = "停止中...";
             worker.postMessage({ type: 'stop' });
