@@ -484,7 +484,7 @@ function openAnalysis(id, threshold) {
     
     let html = '', hasImpossible = false, cumulative = 0;
     const prList = Object.entries(totalDist).map(([v, p]) => ({ val: parseFloat(v), prob: p })).sort((a, b) => a.val - b.val)
-        .map(({ val, prob }) => { const pr = toDisplayPR((cumulative + 0.5 * prob) * 100); cumulative += prob; return { val, pr }; });
+        .map(({ val, prob }) => { const pr = toDisplayPR((cumulative + 0.5 * prob) * 100); cumulative += prob; return { val, prob, pr }; });
     const benchmarks = [99, 90, 75, 50, 25, 10, 1];
     benchmarks.forEach(prTarget => {
         const found = prList.find(x => x.pr >= prTarget);
@@ -494,6 +494,8 @@ function openAnalysis(id, threshold) {
         html += `<tr><td class="${prClass}">PR ${prTarget}</td><td>${foundVal === '-' ? '<span class="impossible-val">-</span>' : foundVal}</td></tr>`;
     });
     document.getElementById('modal-dist-tbody').innerHTML = html;
+    const top = prList[prList.length - 1];
+    document.getElementById('pr-warning-text').innerText = `衝到最高分 ${formatScore(top.val)} 的機率有 ${parseFloat((top.prob * 100).toFixed(1))}%，會有很多人同分。同分只算贏一半，所以就算衝到最高分也只有 PR ${top.pr}，沒有分數能達到更高的 PR。`;
     document.getElementById('pr-warning-msg').style.display = hasImpossible ? 'block' : 'none';
     document.getElementById('analysis-modal').style.display = 'flex';
 }
