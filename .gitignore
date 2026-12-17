@@ -1,2 +1,18 @@
 # 本地開發工具，不推上 GitHub
 dev.ps1
+
+# 舊工具設定（已停用）
+.cursor/
+.kiro/
+
+# 本機備份與除錯輸出
+_local_backup_*/
+25/*_out.txt
+25/baseline_*.txt
+25/_export_baseline.html
+
+# 快取與個人設定
+__pycache__/
+*.pyc
+.claude/settings.local.json
+.env
