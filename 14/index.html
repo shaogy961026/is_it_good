@@ -69,6 +69,10 @@
         button:hover { background: #1E40AF; }
         button:disabled { background: #95a5a6; cursor: not-allowed; }
 
+        #stopBtn { background: var(--danger); margin-left: 0; display: none; }
+        #stopBtn:hover { background: #962d22; }
+        #stopBtn:disabled { background: #95a5a6; }
+
         .progress-wrap { width: 100%; height: 5px; background: #eee; margin-top: 0; overflow: hidden; display: none; }
         .progress-bar { height: 100%; background: var(--success); width: 0%; transition: width 0.1s; }
 
@@ -134,6 +138,8 @@
         .cell-reset { background-color: rgba(231, 76, 60, 0.1); color: #c0392b; font-size: 0.9em; }
 
         .match-good { color: var(--success); font-weight: bold; }
+        .match-few { color: #7f8c8d; }
+        .sim-sub { display: block; font-size: 0.85em; font-weight: normal; color: #888; }
         .match-bad { color: var(--danger); font-weight: bold; }
 
         /* 新增按鈕樣式 */
@@ -148,7 +154,7 @@
         .c-reset { background-color: #fadbd8; color: #c0392b; font-weight: bold; }
         
         /* Popup Modal 樣式 */
-        .modal { display: none; position: fixed; z-index: 999; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); }
+        .modal { display: none; position: fixed; z-index: 20000; /* 要高於導覽列的 10000 */ left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); }
         .modal-content { background-color: #fefefe; margin: 5% auto; padding: 20px; border: 1px solid #888; width: 80%; max-width: 600px; border-radius: 8px; }
         .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
         .close:hover { color: black; }
@@ -255,7 +261,7 @@
                     <option value="50000000">5000 萬次</option>
                     <option value="custom">自訂...</option>
                 </select>
-                <input type="number" id="customSimVal" placeholder="輸入次數" style="display:none;">
+                <input type="number" id="customSimVal" placeholder="輸入次數" min="1" max="50000000" style="display:none;">
             </div>
         </div>
         <div class="checkbox-group">
@@ -263,6 +269,7 @@
             <label for="eventMode" class="cb-label">啟用星期天楓之谷 [HEXA矩陣] 主要屬性(上面那排)5級以上，主要屬性(上面那排)強化機率增加20%</label>
         </div>
         <button id="runBtn">開始運算</button>
+        <button id="stopBtn">停止模擬</button>
     </div>
 
     <div class="card">
@@ -342,6 +349,7 @@
 
         <div class="card">
             <h3>理論 vs 模擬 驗證 (碎片)</h3>
+            <p id="simNote" style="display:none; font-size:0.85em; color:#856404; background:#fff3cd; padding:10px; border-radius:4px;"></p>
             <table style="margin-top: 10px; font-size: 0.9em;">
                 <thead>
                     <tr>
@@ -394,314 +402,171 @@
 </div>
 
 <script id="workerCode" type="javascript/worker">
+    // 模擬工作量上限：每種策略最多模擬幾「輪」（一輪 = 從零開始洗到放棄或點滿）
+    const MAX_ROUNDS_PER_MODE = 150000000;
+    let stopRequested = false;
+
     self.onmessage = function(e) {
-        const { targetLevel, useEvent, simCount, customStrat, enableCustom } = e.data;
-        const RESET_COST_MESO = 10000000;
-        
+        if (e.data.type === 'stop') { stopRequested = true; return; }
+        run(e.data).catch(err => self.postMessage({ type: 'error', text: String((err && err.message) || err) }));
+    };
+
+    async function run({ targetLevel, useEvent, simCount, customStrat, enableCustom }) {
         const baseProbs = [0.35, 0.35, 0.35, 0.20, 0.20, 0.20, 0.20, 0.15, 0.10, 0.05, 0.00];
         const fragCosts = [10, 10, 10, 20, 20, 20, 20, 30, 30, 50, 50];
+        const mainProbs = baseProbs.map((p, level) => (useEvent && level >= 5) ? p * 1.2 : p);
 
-        function getBaseProb(level) {
-            let p = baseProbs[level];
-            if (useEvent && level >= 5) p *= 1.2;
-            return p;
-        }
+        // 狀態只需要「強化次數 t」和「上面那排等級 m」：下面兩排怎麼分配不影響上面那排的機率與碎片消耗
+        const idx = (t, m) => t * 11 + m;
+        const isImpossible = (t, m) => m + (20 - t) < targetLevel;
 
-        function idx(t, m, s1, s2) {
-            return t * 1331 + m * 121 + s1 * 11 + s2;
-        }
-
-        let dpFrag = new Float64Array(21 * 11 * 11 * 11);
-        let dpMeso = new Float64Array(21 * 11 * 11 * 11);
-        
-        const decisionMap = new Uint8Array(21 * 11 * 11 * 11);
-        const displayTable = Array.from({length: 21}, () => Array(11).fill(-1));
-
-        function solveDP(mode) {
-            let expFrag = 5000; 
-            let expMeso = 50000000;
-            let diff = 1;
-            let iter = 0;
-
-            while (diff > 1e-9 && iter < 5000) {
-                let prevFrag = expFrag;
-
-                for (let m = 0; m <= 10; m++) {
-                    for(let x=0; x<121; x++) { 
-                        let id = idx(20, m, 0, 0) + x; 
-                        if (m >= targetLevel) {
-                            dpFrag[id] = 0; 
-                            dpMeso[id] = 0;
-                        } else {
-                            dpFrag[id] = expFrag; 
-                            dpMeso[id] = RESET_COST_MESO + expMeso;
-                        }
-                    }
+        // ---------- 理論值 ----------
+        // 每次重洗都從零開始，所以每一輪條件相同，可以直接求解，不需要反覆逼近：
+        //   平均碎片 = 一輪平均碎片 / 一輪成功率
+        //   平均重洗次數 = (1 - 一輪成功率) / 一輪成功率
+        // resetMap[idx(t, m)] = 1 代表該狀態要重洗
+        function evaluate(resetMap) {
+            let frag = new Float64Array(12), success = new Float64Array(12);
+            for (let m = targetLevel; m <= 10; m++) success[m] = 1;
+            for (let t = 19; t >= 0; t--) {
+                const nextFrag = new Float64Array(12), nextSuccess = new Float64Array(12);
+                for (let m = 0; m <= Math.min(t, 10); m++) {
+                    if (resetMap[idx(t, m)]) continue;
+                    const p = mainProbs[m];
+                    nextFrag[m] = fragCosts[m] + p * frag[m + 1] + (1 - p) * frag[m];
+                    nextSuccess[m] = p * success[m + 1] + (1 - p) * success[m];
                 }
+                frag = nextFrag; success = nextSuccess;
+            }
+            return { f: frag[0] / success[0], r: (1 - success[0]) / success[0] };
+        }
 
+        // shouldReset 只會在尚未達標時被詢問
+        function buildResetMap(shouldReset) {
+            const map = new Uint8Array(20 * 11);
+            for (let t = 0; t < 20; t++) {
+                for (let m = 0; m < targetLevel; m++) map[idx(t, m)] = shouldReset(t, m) ? 1 : 0;
+            }
+            return map;
+        }
+
+        // 碎片最低策略：從「不可能就洗」開始，用目前的平均碎片重新判斷每一格留或洗，直到不再變好
+        function solveOptimal() {
+            let bestMap = buildResetMap(isImpossible);
+            let best = evaluate(bestMap);
+            while (true) {
+                const map = new Uint8Array(20 * 11);
+                let value = new Float64Array(12);
+                for (let m = 0; m < targetLevel; m++) value[m] = best.f;
                 for (let t = 19; t >= 0; t--) {
+                    const nextValue = new Float64Array(12);
                     for (let m = 0; m <= 10; m++) {
-                        let keepCount = 0;
-                        let resetCount = 0;
-                        let validStates = 0;
-
-                        for (let s1 = 0; s1 <= 10; s1++) {
-                            for (let s2 = 0; s2 <= 10; s2++) {
-                                if ((m + s1 + s2) !== t) continue;
-                                validStates++;
-
-                                let id = idx(t, m, s1, s2);
-                                
-                                let rawPm = getBaseProb(m);
-                                let rawPs = (1 - rawPm) / 2;
-
-                                let pM = rawPm;
-                                let pS1 = rawPs;
-                                let pS2 = rawPs;
-
-                                if (m >= 10) { pS1 += rawPm/2; pS2 += rawPm/2; pM = 0; }
-                                if (s1 >= 10) { pS2 += pS1; pS1 = 0; }
-                                if (s2 >= 10) { pS1 += pS2; pS2 = 0; }
-
-                                let costF = fragCosts[m];
-                                let nF = 0, nM = 0;
-
-                                if (pM > 0) {
-                                    nF += pM * dpFrag[idx(t+1, m+1, s1, s2)];
-                                    nM += pM * dpMeso[idx(t+1, m+1, s1, s2)];
-                                }
-                                if (pS1 > 0) {
-                                    nF += pS1 * dpFrag[idx(t+1, m, s1+1, s2)];
-                                    nM += pS1 * dpMeso[idx(t+1, m, s1+1, s2)];
-                                }
-                                if (pS2 > 0) {
-                                    nF += pS2 * dpFrag[idx(t+1, m, s1, s2+1)];
-                                    nM += pS2 * dpMeso[idx(t+1, m, s1, s2+1)];
-                                }
-
-                                let contF = costF + nF;
-                                let contM = 0 + nM;
-
-                                let resetF = expFrag;
-                                let resetM = RESET_COST_MESO + expMeso;
-
-                                let doReset = false;
-                                
-                                if (m < targetLevel) {
-                                    let remainingOps = 20 - t;
-                                    let isImpossible = (m + remainingOps < targetLevel);
-
-                                    if (mode === 3) {
-                                        let stratVal = 1; 
-                                        if (customStrat && customStrat[t]) {
-                                            let lookM = Math.min(m, customStrat[t].length - 1);
-                                            stratVal = customStrat[t][lookM];
-                                        }
-                                        if (stratVal === 0) doReset = true;
-                                        
-                                    } else if (mode === 2) { 
-                                        if (isImpossible) {
-                                            doReset = true;
-                                        } else if (t >= 10 && resetF < contF) {
-                                            doReset = true;
-                                        }
-                                    } else if (mode === 1) {
-                                        if (isImpossible) {
-                                            doReset = true;
-                                        }
-                                    }
-                                }
-
-                                if (doReset) {
-                                    dpFrag[id] = resetF;
-                                    dpMeso[id] = resetM;
-                                    resetCount++;
-                                } else {
-                                    dpFrag[id] = contF;
-                                    dpMeso[id] = contM;
-                                    keepCount++;
-                                }
-
-                                if (mode === 2) {
-                                    decisionMap[id] = doReset ? 1 : 0;
-                                }
-                            }
-                        }
-                        
-                        if (mode === 2) {
-                            if (resetCount === validStates) {
-                                displayTable[t][m] = -1; 
-                            } else {
-                                displayTable[t][m] = 0; 
-                            }
-                        }
+                        const p = mainProbs[m];
+                        const keepCost = fragCosts[m] + p * value[m + 1] + (1 - p) * value[m];
+                        // 強化滿 10 次後才能重洗
+                        const reset = m < targetLevel && t >= 10 && (isImpossible(t, m) || best.f < keepCost);
+                        map[idx(t, m)] = reset ? 1 : 0;
+                        nextValue[m] = reset ? best.f : keepCost;
                     }
+                    value = nextValue;
                 }
-
-                expFrag = dpFrag[0];
-                expMeso = dpMeso[0];
-                diff = Math.abs(expFrag - prevFrag);
-                iter++;
+                const result = evaluate(map);
+                if (!(result.f < best.f * (1 - 1e-12))) return { map: bestMap, f: best.f, r: best.r };
+                bestMap = map; best = result;
             }
-            return { f: expFrag, m: expMeso };
         }
 
-        self.postMessage({ type: 'status', text: '運算中: 點滿才洗 理論值...' });
-        const naiveRes = solveDP(0); 
+        const solveFixed = (map) => ({ map, ...evaluate(map) });
+        const strategies = [
+            solveFixed(buildResetMap(() => false)),
+            solveFixed(buildResetMap(isImpossible)),
+            solveOptimal()
+        ];
+        if (enableCustom) strategies.push(solveFixed(buildResetMap((t, m) => customStrat[t][m] === 0)));
 
-        self.postMessage({ type: 'status', text: '運算中: 不可能就洗 理論值...' });
-        const smartRes = solveDP(1);
+        const displayTable = Array.from({length: 20}, (_, t) =>
+            Array.from({length: 11}, (_, m) => strategies[2].map[idx(t, m)] ? -1 : 0));
 
-        self.postMessage({ type: 'status', text: '運算中: 碎片最低策略 理論值...' });
-        const optRes = solveDP(2); 
+        // ---------- 模擬 ----------
+        const sims = strategies.map((s, mode) => {
+            const limit = Math.max(1, Math.floor(MAX_ROUNDS_PER_MODE / (s.r + 1)));
+            const target = Math.min(simCount, limit);
+            const record = mode === 2 && target > 1;
+            return {
+                map: s.map, target, done: 0, sum: 0, sumSq: 0, cost: 0, resets: 0,
+                costs: record ? new Int32Array(target) : null,
+                resetCounts: record ? new Int32Array(target) : null
+            };
+        });
 
-        let customRes = { f: 0, m: 0 };
-        if (enableCustom) {
-            self.postMessage({ type: 'status', text: '運算中: 自訂策略 理論值...' });
-            customRes = solveDP(3);
-        }
+        self.postMessage({
+            type: 'theory', displayTable, simCount,
+            theory: strategies.map(s => ({ f: s.f, r: s.r })),
+            targets: sims.map(s => s.target)
+        });
 
-        function runSimulation(mode) {
-            let totalF = 0;
-            const batch = Math.max(1, Math.floor(simCount / 20));
-
-            let recordData = false;
-            let simCosts = null; 
-            let simResets = null;
-
-            if (mode === 2 && simCount > 1) {
-                recordData = true;
-                simCosts = new Int32Array(simCount);
-                simResets = new Int16Array(simCount);
-            }
-
-            for (let i = 0; i < simCount; i++) {
-                let success = false;
-                let failsafe = 0; 
-                let userCost = 0;
-                let userResetCount = 0;
-
-                while (!success) {
-                    failsafe++;
-                    if (failsafe > 200000) break; 
-
-                    let m = 0, s1 = 0, s2 = 0;
-                    let runF = 0;
-                    let hasReachedTarget = false; 
-
+        // 模擬一小段時間後返回；還沒完成的那一次會保留進度，下次接著跑
+        function simulateFor(sim, ms) {
+            const end = performance.now() + ms;
+            const map = sim.map;
+            while (sim.done < sim.target) {
+                for (let k = 0; k < 2000 && sim.done < sim.target; k++) {
+                    let m = 0;
                     for (let t = 0; t < 20; t++) {
-                        if (m >= targetLevel) hasReachedTarget = true;
-
-                        if (!hasReachedTarget) {
-                            let remainingOps = 20 - t;
-                            
-                            if ((mode === 1 || mode === 2) && (m + remainingOps < targetLevel)) {
-                                break; 
-                            }
-
-                            if (mode === 2 && t >= 10) {
-                                let id = idx(t, m, s1, s2);
-                                if (decisionMap[id] === 1) break; 
-                            } else if (mode === 3) {
-                                let lookM = Math.min(m, customStrat[t].length - 1);
-                                if (customStrat[t][lookM] === 0) break;
-                            }
-                        }
-
-                        runF += fragCosts[m];
-
-                        let rawPm = getBaseProb(m);
-                        let rawPs = (1 - rawPm) / 2;
-                        
-                        let pM = rawPm;
-                        let pS1 = rawPs;
-                        let pS2 = rawPs;
-
-                        if (m >= 10) { pS1 += pM/2; pS2 += pM/2; pM = 0; }
-                        if (s1 >= 10) { pS2 += pS1; pS1 = 0; }
-                        if (s2 >= 10) { pS1 += pS2; pS2 = 0; }
-
-                        let r = Math.random();
-                        if (r < pM) { m++; } 
-                        else if (r < pM + pS1) { s1++; } 
-                        else { s2++; }
+                        if (map[t * 11 + m]) break;
+                        sim.cost += fragCosts[m];
+                        if (Math.random() < mainProbs[m]) m++;
                     }
-                    
-                    totalF += runF;
-                    userCost += runF;
-                    
-                    if (m >= targetLevel) {
-                        success = true;
-                    } else {
-                        userResetCount++;
-                    }
+                    if (m < targetLevel) { sim.resets++; continue; }
+                    if (sim.costs) { sim.costs[sim.done] = sim.cost; sim.resetCounts[sim.done] = sim.resets; }
+                    sim.sum += sim.cost;
+                    sim.sumSq += sim.cost * sim.cost;
+                    sim.done++;
+                    sim.cost = 0; sim.resets = 0;
                 }
-                
-                if (recordData) {
-                    simCosts[i] = userCost;
-                    simResets[i] = userResetCount;
-                }
-
-                if (i % batch === 0) {
-                    let progress = 0;
-                    let steps = enableCustom ? 4 : 3;
-                    let currentStep = mode; 
-                    progress = (currentStep / steps * 100) + (i / simCount * (100/steps));
-                    self.postMessage({ type: 'progress', p: progress });
-                }
+                if (performance.now() >= end) return;
             }
-
-            let percentileData = null;
-            if (recordData) {
-                simCosts.sort();
-                simResets.sort();
-                percentileData = [];
-                for(let p=1; p<=99; p++) {
-                    let idx = Math.floor(simCount * (p / 100));
-                    percentileData.push({ p: p, f: simCosts[idx], r: simResets[idx] });
-                }
-            }
-
-            return { avg: totalF / simCount, pData: percentileData };
         }
 
-        self.postMessage({ type: 'status', text: '模擬中: 點滿才洗...' });
-        const simNaive = runSimulation(0); 
-        
-        self.postMessage({ type: 'status', text: '模擬中: 不可能就洗...' });
-        const simSmart = runSimulation(1);
+        // 各策略輪流跑，中途停止時每種策略都有結果；每輪之間讓出執行權才能收到「停止」
+        while (!stopRequested && sims.some(s => s.done < s.target)) {
+            sims.forEach(s => simulateFor(s, 40));
+            self.postMessage({ type: 'progress', p: sims.reduce((sum, s) => sum + s.done / s.target, 0) / sims.length * 100 });
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
 
-        self.postMessage({ type: 'status', text: '模擬中: 碎片最低策略...' });
-        const simOpt = runSimulation(2);
-
-        let simCustom = { avg: 0 };
-        if (enableCustom) {
-            self.postMessage({ type: 'status', text: '模擬中: 自訂策略...' });
-            simCustom = runSimulation(3);
+        self.postMessage({ type: 'status', text: '整理模擬結果中...' });
+        let pList = null;
+        const opt = sims[2];
+        if (opt.costs && opt.done > 1) {
+            const costs = opt.costs.subarray(0, opt.done).sort();
+            const resetCounts = opt.resetCounts.subarray(0, opt.done).sort();
+            pList = [];
+            for (let p = 1; p <= 99; p++) {
+                const i = Math.floor(opt.done * (p / 100));
+                pList.push({ p, f: costs[i], r: resetCounts[i] });
+            }
         }
 
         self.postMessage({
-            type: 'result',
-            displayTable,
-            tNaiveF: naiveRes.f, tNaiveM: naiveRes.m,
-            tSmartF: smartRes.f, tSmartM: smartRes.m,
-            tOptF: optRes.f, tOptM: optRes.m,
-            tCustomF: customRes.f, tCustomM: customRes.m,
-            sNaive: simNaive.avg,
-            sSmart: simSmart.avg,
-            sOpt: simOpt.avg,
-            sCustom: simCustom.avg,
-            pList: simOpt.pData,
-            simCount
+            type: 'result', stopped: stopRequested, pList,
+            sims: sims.map(s => {
+                const avg = s.done > 0 ? s.sum / s.done : null;
+                // 標準誤差：平均值因為隨機而正常波動的幅度
+                const se = s.done > 1 ? Math.sqrt(Math.max(0, s.sumSq / s.done - avg * avg) / (s.done - 1)) : null;
+                return { avg, se, done: s.done };
+            })
         });
-    };
+    }
 </script>
 
 <script>
     const workerBlob = new Blob([document.getElementById('workerCode').textContent], {type: "text/javascript"});
     const workerUrl = URL.createObjectURL(workerBlob);
     
+    const MAX_SIM_COUNT = 50000000;
     const runBtn = document.getElementById('runBtn');
+    const stopBtn = document.getElementById('stopBtn');
     const statusText = document.getElementById('statusText');
     const progWrap = document.getElementById('progContainer');
     const progBar = document.getElementById('progBar');
@@ -719,7 +584,8 @@
     const spanClose = document.getElementsByClassName("close")[0];
     const modalTableBody = document.getElementById("modalTableBody");
     
-    let currentPList = [];
+    let currentPList = null;
+    let currentTheory = [];
     let customStratMap = Array.from({length: 20}, () => Array(11).fill(1));
 
     initCustomTable();
@@ -753,25 +619,38 @@
                 alert("請輸入有效的模擬次數");
                 return;
             }
+            if (simCount > MAX_SIM_COUNT) {
+                alert("模擬次數最多 5000 萬次");
+                return;
+            }
         } else {
             simCount = parseInt(simCountSelect.value);
         }
         
         runBtn.disabled = true;
+        stopBtn.disabled = false;
+        stopBtn.style.display = 'inline-block';
         btnShowPopup.style.display = 'none';
+        currentPList = null;
         results.style.display = 'none';
         progWrap.style.display = 'block';
         progBar.style.width = '0%';
         statusText.innerText = "初始化運算...";
         
         const worker = new Worker(workerUrl);
-        worker.postMessage({ 
-            targetLevel: target, 
-            useEvent: useEvent, 
-            simCount: simCount,
-            enableCustom: enableCustom,
-            customStrat: customStratMap
-        });
+
+        function finish(text) {
+            statusText.innerText = text;
+            runBtn.disabled = false;
+            stopBtn.style.display = 'none';
+            worker.terminate();
+        }
+
+        stopBtn.onclick = () => {
+            stopBtn.disabled = true;
+            statusText.innerText = "停止中...";
+            worker.postMessage({ type: 'stop' });
+        };
 
         worker.onmessage = (e) => {
             const d = e.data;
@@ -779,18 +658,29 @@
                 statusText.innerText = d.text;
             } else if (d.type === 'progress') {
                 progBar.style.width = d.p + '%';
+                if (!stopBtn.disabled) statusText.innerText = `理論值已完成，模擬中 ${Math.floor(d.p)}%`;
+            } else if (d.type === 'theory') {
+                renderTheory(d);
             } else if (d.type === 'result') {
                 currentPList = d.pList;
-                render(d, enableCustom);
-                progBar.style.width = '100%';
-                statusText.innerText = "運算完成";
-                runBtn.disabled = false;
-                if(d.pList) {
-                    btnShowPopup.style.display = 'inline-block';
-                }
-                worker.terminate();
+                renderSimulation(d.sims);
+                if (d.pList) btnShowPopup.style.display = 'inline-block';
+                if (!d.stopped) progBar.style.width = '100%';
+                finish(d.stopped ? "已停止，模擬結果以完成的次數計算" : "運算完成");
+            } else if (d.type === 'error') {
+                finish("運算失敗：" + d.text);
             }
         };
+        worker.onerror = (e) => finish("運算失敗：" + (e.message || "未知錯誤"));
+
+        worker.postMessage({ 
+            type: 'start',
+            targetLevel: target, 
+            useEvent: useEvent, 
+            simCount: simCount,
+            enableCustom: enableCustom,
+            customStrat: customStratMap
+        });
     };
 
     function initCustomTable() {
@@ -848,39 +738,39 @@
         }
     }
 
-    function render(d, enableCustom) {
+    const STRATEGY_KEYS = ['Naive', 'Smart', 'Opt', 'Custom'];
+    const STRATEGY_NAMES = ['點滿才洗', '沒救就洗', '碎片最低', '自訂策略'];
+
+    function renderTheory(d) {
+        currentTheory = d.theory;
         results.style.display = 'block';
 
-        document.getElementById('tNaiveFrag').innerText = Math.round(d.tNaiveF).toLocaleString();
-        document.getElementById('tNaiveReset').innerText = (d.tNaiveM / 10000000).toFixed(1) + " 次";
+        const hasCustom = d.theory.length > 3;
+        document.getElementById('rowCustom').style.display = hasCustom ? 'table-row' : 'none';
+        document.getElementById('vRowCustom').style.display = hasCustom ? 'table-row' : 'none';
 
-        document.getElementById('tSmartFrag').innerText = Math.round(d.tSmartF).toLocaleString();
-        document.getElementById('tSmartReset').innerText = (d.tSmartM / 10000000).toFixed(1) + " 次";
+        d.theory.forEach((th, i) => {
+            const key = STRATEGY_KEYS[i];
+            const frag = Math.round(th.f).toLocaleString();
+            document.getElementById(`t${key}Frag`).innerText = frag;
+            document.getElementById(`t${key}Reset`).innerText = th.r.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " 次";
+            document.getElementById(`v${key}T`).innerText = frag;
+            document.getElementById(`v${key}S`).innerText = "模擬中...";
+            const errEl = document.getElementById(`v${key}E`);
+            errEl.innerText = "-";
+            errEl.className = "";
+        });
 
-        document.getElementById('tOptFrag').innerText = Math.round(d.tOptF).toLocaleString();
-        document.getElementById('tOptReset').innerText = (d.tOptM / 10000000).toFixed(1) + " 次";
-
-        const rowCustom = document.getElementById('rowCustom');
-        const vRowCustom = document.getElementById('vRowCustom');
-        
-        if (enableCustom) {
-            rowCustom.style.display = 'table-row';
-            vRowCustom.style.display = 'table-row';
-            
-            document.getElementById('tCustomFrag').innerText = Math.round(d.tCustomF).toLocaleString();
-            document.getElementById('tCustomReset').innerText = (d.tCustomM / 10000000).toFixed(1) + " 次";
-            
-            updateVerify('vCustom', d.tCustomF, d.sCustom);
-        } else {
-            rowCustom.style.display = 'none';
-            vRowCustom.style.display = 'none';
-        }
+        const reduced = d.targets.map((n, i) => n < d.simCount ? `${STRATEGY_NAMES[i]} ${n.toLocaleString()} 次` : null).filter(Boolean);
+        const note = document.getElementById('simNote');
+        note.style.display = reduced.length ? 'block' : 'none';
+        note.innerText = reduced.length ? `成功率太低，完整模擬會花太久，已自動減少模擬次數：${reduced.join('、')}。理論值不受影響。` : "";
 
         renderStratTable(d.displayTable);
+    }
 
-        updateVerify('vNaive', d.tNaiveF, d.sNaive);
-        updateVerify('vSmart', d.tSmartF, d.sSmart);
-        updateVerify('vOpt', d.tOptF, d.sOpt);
+    function renderSimulation(sims) {
+        sims.forEach((sim, i) => updateVerify('v' + STRATEGY_KEYS[i], currentTheory[i].f, sim));
     }
 
     function renderStratTable(tbl) {
@@ -914,17 +804,31 @@
     }
 
     function updateVerify(prefix, theory, sim) {
-        document.getElementById(prefix + 'T').innerText = Math.round(theory).toLocaleString();
-        document.getElementById(prefix + 'S').innerText = Math.round(sim).toLocaleString();
-        
-        let err = theory > 0 ? Math.abs((theory - sim) / theory) * 100 : 0;
-        let errStr = err.toFixed(2) + '%';
-        let cls = err < 0.3 ? 'match-good' : 'match-bad'; 
-        if (theory < 1000 && sim > 5000) cls = 'match-bad'; 
-        
-        let el = document.getElementById(prefix + 'E');
-        el.innerText = errStr;
-        el.className = cls;
+        const simEl = document.getElementById(prefix + 'S');
+        const errEl = document.getElementById(prefix + 'E');
+        const countText = `<span class="sim-sub">${sim.done.toLocaleString()} 次</span>`;
+
+        if (sim.done === 0) {
+            simEl.innerHTML = '-' + countText;
+            errEl.innerText = "尚無完成的模擬";
+            errEl.className = 'match-few';
+            return;
+        }
+
+        simEl.innerHTML = Math.round(sim.avg).toLocaleString() + countText;
+        const err = Math.abs((theory - sim.avg) / theory) * 100;
+
+        // 次數太少時，誤差大小沒有參考價值，不標示好壞
+        if (sim.done < 100) {
+            errEl.innerHTML = err.toFixed(2) + '%<span class="sim-sub">次數太少，僅供參考</span>';
+            errEl.className = 'match-few';
+            return;
+        }
+
+        // 正常波動範圍取 3.5 倍標準誤差，正確的結果約有 99.95% 會落在範圍內
+        const range = 3.5 * sim.se / theory * 100;
+        errEl.innerHTML = `${err.toFixed(2)}%<span class="sim-sub">正常範圍 ±${range.toFixed(2)}%</span>`;
+        errEl.className = err <= range ? 'match-good' : 'match-bad';
     }
 
     btnShowPopup.onclick = function() {
@@ -949,6 +853,7 @@
         localStorage.setItem(_SK14, JSON.stringify({
             targetLevel:     document.getElementById('targetLevel').value,
             simCount:        document.getElementById('simCount').value,
+            customSimVal:    customSimVal.value,
             eventMode:       document.getElementById('eventMode').checked,
             useCustomStrat:  document.getElementById('useCustomStrat').checked,
             customStratMap:  customStratMap
@@ -962,6 +867,8 @@
             const s = JSON.parse(raw);
             if (s.targetLevel !== undefined) document.getElementById('targetLevel').value = s.targetLevel;
             if (s.simCount    !== undefined) document.getElementById('simCount').value    = s.simCount;
+            if (s.customSimVal !== undefined) customSimVal.value = s.customSimVal;
+            customSimVal.style.display = simCountSelect.value === 'custom' ? 'block' : 'none';
             if (s.eventMode   !== undefined) document.getElementById('eventMode').checked = s.eventMode;
             if (s.useCustomStrat !== undefined) {
                 document.getElementById('useCustomStrat').checked = s.useCustomStrat;
@@ -977,6 +884,7 @@
     ['targetLevel', 'simCount', 'eventMode', 'useCustomStrat'].forEach(id => {
         document.getElementById(id).addEventListener('change', _save14);
     });
+    customSimVal.addEventListener('input', _save14);
 
     const _origToggle14 = window.toggleCustomCell;
     window.toggleCustomCell = function(t, m) {

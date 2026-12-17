@@ -84,11 +84,15 @@ function formatMoney(rawVal, isPreview = false) {
     return output;
 }
 
-function getCombinedDistribution(item, ratioMain, ratioVice) {
+// 分數最多顯示小數兩位，並去掉結尾的 0（例如 16、20.5、16.25）
+function formatScore(val) { return String(parseFloat(val.toFixed(2))); }
+
+// decimals：合併相同分數時保留的小數位數。表格用 2 位；PR 分析用 6 位，避免多張累加後誤差變大
+function getCombinedDistribution(item, ratioMain, ratioVice, decimals = 2) {
     let values = item.values; let probs = item.probs; let dist = {};
     if (ratioMain <= 0 && ratioVice <= 0) {
         for (let i = 0; i < values.length; i++) {
-            let key = values[i].toFixed(2); let prob = probs[i];
+            let key = values[i].toFixed(decimals); let prob = probs[i];
             if (dist[key]) dist[key] += prob; else dist[key] = prob;
         }
         return dist;
@@ -101,7 +105,7 @@ function getCombinedDistribution(item, ratioMain, ratioVice) {
                     let equivMain = ratioMain > 0 ? vStatMain / ratioMain : 0;
                     let equivVice = ratioVice > 0 ? vStatVice / ratioVice : 0;
                     let totalScore = vAtk + equivMain + equivVice;
-                    let key = totalScore.toFixed(2);
+                    let key = totalScore.toFixed(decimals);
                     let combinedProb = probs[i] * probs[j] * probs[k];
                     if (dist[key]) dist[key] += combinedProb; else dist[key] = combinedProb;
                 }
@@ -114,30 +118,39 @@ function getCombinedDistribution(item, ratioMain, ratioVice) {
             let equivMain = ratioMain > 0 ? fixedStatVal / ratioMain : 0;
             let equivVice = ratioVice > 0 ? fixedStatVal / ratioVice : 0;
             let totalScore = vAtk + equivMain + equivVice;
-            let key = totalScore.toFixed(2); let prob = probs[i];
+            let key = totalScore.toFixed(decimals); let prob = probs[i];
             if (dist[key]) dist[key] += prob; else dist[key] = prob;
         }
     }
     return dist;
 }
 
+// 計算多張卷軸的總分分佈。以 0.01 分為一格合併，但每格保留精確的平均分數，
+// 只在最後輸出時四捨五入一次，所以衝再多張誤差也不會累積。
 function calculateTotalDistribution(baseProbs, slots) {
-    let currentDist = { ...baseProbs };
-    for (let i = 1; i < slots; i++) {
-        let nextDist = {};
-        for (let [sumVal, sumProb] of Object.entries(currentDist)) {
-            let sVal = parseFloat(sumVal);
-            for (let [scrollVal, scrollProb] of Object.entries(baseProbs)) {
-                let scVal = parseFloat(scrollVal);
-                let newSum = sVal + scVal;
-                let newProb = sumProb * scrollProb;
-                let newKey = newSum.toFixed(1);
-                if (nextDist[newKey]) nextDist[newKey] += newProb; else nextDist[newKey] = newProb;
+    const addUp = (listA, listB) => {
+        const offset = Math.floor((listA[0].val + listB[0].val) * 100) - 1;
+        const size = Math.ceil((listA[listA.length - 1].val + listB[listB.length - 1].val) * 100) - offset + 2;
+        const probs = new Float64Array(size), weighted = new Float64Array(size);
+        for (const a of listA) {
+            for (const b of listB) {
+                const val = a.val + b.val, prob = a.prob * b.prob;
+                const idx = Math.round(val * 100) - offset;
+                probs[idx] += prob; weighted[idx] += val * prob;
             }
         }
-        currentDist = nextDist;
-    }
-    return currentDist;
+        const list = [];
+        for (let i = 0; i < size; i++) { if (probs[i] > 0) list.push({ val: weighted[i] / probs[i], prob: probs[i] }); }
+        return list;
+    };
+
+    const base = addUp(Object.entries(baseProbs).map(([v, p]) => ({ val: parseFloat(v), prob: p })).sort((a, b) => a.val - b.val), [{ val: 0, prob: 1 }]);
+    let current = base;
+    for (let i = 1; i < slots; i++) current = addUp(current, base);
+
+    const dist = {};
+    current.forEach(({ val, prob }) => { const key = val.toFixed(2); dist[key] = (dist[key] || 0) + prob; });
+    return dist;
 }
 
 function getGlobalRatios() {
@@ -172,7 +185,6 @@ function getCalculatedData(id, forceSingleSlot = false) {
         if (effectiveRatioVice > 0) showViceBadge = true;
     }
 
-    const hasInput = scrollInput !== "" || cardInput !== "";
     const priceScroll = parseFloat(scrollInput) || 0;
     const priceCard = parseFloat(cardInput) || 0;
     
@@ -209,14 +221,22 @@ function getCalculatedData(id, forceSingleSlot = false) {
         }
         
         if (pSuccess < 0.0001) return;
+        // 機率加總會有浮點數誤差（例如 0.9999999999999998），非常接近 1 時視為 100%，避免多算一張恢復卡
+        if (pSuccess > 1 - 1e-9) pSuccess = 1;
+
+        // 卷軸價格必填；成功率不到 100% 的門檻需要恢復卡才能重來，所以恢復卡價格也必填（填 0 代表不計成本）
+        const hasInput = scrollInput !== "" && (pSuccess === 1 || cardInput !== "");
         
         const eTotalSingle = pSuccess > 0 ? (eSum / pSuccess) : 0;
         const nScrollSingle = pSuccess > 0 ? 1 / pSuccess : Infinity;
+        // 恢復卡規則：要先使用恢復卡，下一次強化後才能選擇「恢復」或「不恢復」。
+        // 因此每次強化前都要先用一張（包含最後成功的那次），恢復卡張數 = 卷軸張數 = 1 / 成功率。
+        // 成功率 100% 的門檻不需要恢復，所以不使用恢復卡。
         const nProtectSingle = (pSuccess < 1 && nScrollSingle !== Infinity) ? nScrollSingle : 0;
         const eTotalFinal = eTotalSingle * slots; 
         const nScrollTotal = nScrollSingle === Infinity ? Infinity : nScrollSingle * slots;
         const nProtectTotal = nProtectSingle * slots;
-        let totalCost = nScrollTotal === Infinity ? Infinity : (nScrollTotal * priceScroll) + (nProtectTotal * priceCard);
+        let totalCost = (!hasInput || nScrollTotal === Infinity) ? Infinity : (nScrollTotal * priceScroll) + (nProtectTotal * priceCard);
         let costPerAtk = (totalCost !== Infinity && eTotalFinal > 0) ? totalCost / eTotalFinal : Infinity; 
         
         rows.push({
@@ -249,7 +269,7 @@ function updateTable(id) {
         if (row.showViceBadge) statBadges += `<span class="stat-badge">含副屬</span>`;
         const avgSingleText = `<span style="color:#bdc3c7; font-size:0.85em; margin-left:5px;">(${row.eTotalSingle.toFixed(2)})</span>`;
         const btnHtml = isDark ? "" : `<button class="btn-analyze" ${btnDisabled} title="輸入實際衝完數值，查看 PR 與對照表" onclick="openAnalysis('${row.id}', ${row.threshold})">查 PR</button>`;
-        htmlRows += `<tr><td>>= ${row.threshold.toFixed(row.threshold % 1 === 0 ? 0 : 1)} ${statBadges}</td><td>${(row.pSuccess * 100).toFixed(1)}%</td><td>${row.eTotalFinal.toFixed(2)} ${avgSingleText} ${statBadges}</td><td>${row.nScrollTotal === Infinity ? '∞' : row.nScrollTotal.toFixed(2)}</td><td>${row.nProtectTotal.toFixed(2)}</td><td>${costDisplay}</td><td>${cpaDisplay}</td><td>${btnHtml}</td></tr>`;
+        htmlRows += `<tr><td>>= ${formatScore(row.threshold)} ${statBadges}</td><td>${(row.pSuccess * 100).toFixed(1)}%</td><td>${row.eTotalFinal.toFixed(2)} ${avgSingleText} ${statBadges}</td><td>${row.nScrollTotal === Infinity ? '∞' : row.nScrollTotal.toFixed(2)}</td><td>${row.nProtectTotal.toFixed(2)}</td><td>${costDisplay}</td><td>${cpaDisplay}</td><td>${btnHtml}</td></tr>`;
     });
     tbody.innerHTML = htmlRows;
     renderMergedTables();
@@ -396,7 +416,13 @@ function renderSingleMergedTable(type, rows) {
         if (isSweetSpot) sweetSpots.set(`${curr.id}_${curr.threshold}`, reasonText); 
     }
 
-    rows.sort((a, b) => { let valA, valB, handleInfinity = (v) => (v === Infinity ? (sortAsc ? 999999999999 : -1) : v); if (sortKey === 'cpa') { valA = handleInfinity(a.costPerAtk); valB = handleInfinity(b.costPerAtk); } else if (sortKey === 'atk') { valA = a.eTotalFinal; valB = b.eTotalFinal; } else { valA = handleInfinity(a.costPerAtk); valB = handleInfinity(b.costPerAtk); } return sortAsc ? valA - valB : valB - valA; });
+    rows.sort((a, b) => {
+        if (sortKey === 'atk') return sortAsc ? a.eTotalFinal - b.eTotalFinal : b.eTotalFinal - a.eTotalFinal;
+        // 沒有花費可比較的方案（價格留空）不論升冪或降冪都排在最後
+        const noCostA = a.costPerAtk === Infinity, noCostB = b.costPerAtk === Infinity;
+        if (noCostA || noCostB) return noCostA - noCostB;
+        return sortAsc ? a.costPerAtk - b.costPerAtk : b.costPerAtk - a.costPerAtk;
+    });
     const getSortIcon = (key) => (sortKey !== key) ? '<span class="sort-icon">⇅</span>' : (sortAsc ? '<span class="active-sort">▲</span>' : '<span class="active-sort">▼</span>');
     let baselineData = globalBaselineKey ? rows.find(r => `${r.id}_${r.threshold}` === globalBaselineKey) : null;
     let headerLastCol = baselineData ? `升級代價 / 1攻<br><span style="font-size:0.75em; font-weight:normal;">(新成本-基準成本)/(新攻-基準攻)</span>` : `升級代價 / 1攻<br><span style="color:#e74c3c; font-size:0.85em;">⚠️ 請點擊左側來源欄<br>將指定方案設為基準</span>`;
@@ -408,24 +434,30 @@ function renderSingleMergedTable(type, rows) {
         let rowClass = isBaseline ? "is-baseline" : (row.isOptimal ? "row-optimal" : (row.isDominated ? "row-dominated" : ""));
         let optimalIcon = row.isOptimal ? "🔥 " : (row.isDominated ? "📉 " : "");
         let statBadges = (row.showMainBadge ? `<span class="stat-badge">含主屬</span>` : "") + (row.showViceBadge ? `<span class="stat-badge">含副屬</span>` : "");
-        let marginalCostDisplay = baselineData ? (isBaseline ? '<span style="font-weight:bold; color:#333;">比較基準</span>' : (showCost ? (row.eTotalFinal - baselineData.eTotalFinal <= 0 ? '<span style="font-size:0.85em; color:#95a5a6;">攻擊未提升</span>' : (row.totalCost - baselineData.totalCost <= 0 ? '<span style="color:#27ae60; font-weight:bold;">更強且更省</span>' : `<span style="color:#d35400; font-weight:bold;">${formatMoney((row.totalCost - baselineData.totalCost) / (row.eTotalFinal - baselineData.eTotalFinal))}</span>`)) : "-")) : '<span style="color:#bdc3c7; font-size:0.85em;">(需設基準)</span>';
+        let marginalCostDisplay = baselineData ? (isBaseline ? '<span style="font-weight:bold; color:#333;">比較基準</span>' : (showCost && baselineData.totalCost !== Infinity ? (row.eTotalFinal - baselineData.eTotalFinal <= 0 ? '<span style="font-size:0.85em; color:#95a5a6;">攻擊未提升</span>' : (row.totalCost - baselineData.totalCost <= 0 ? '<span style="color:#27ae60; font-weight:bold;">更強且更省</span>' : `<span style="color:#d35400; font-weight:bold;">${formatMoney((row.totalCost - baselineData.totalCost) / (row.eTotalFinal - baselineData.eTotalFinal))}</span>`)) : "-")) : '<span style="color:#bdc3c7; font-size:0.85em;">(需設基準)</span>';
         
         let recommendBadge = sweetSpots.has(uniqueKey) ? `<span class="recommend-badge" style="cursor: help;" title="${sweetSpots.get(uniqueKey)}">高CP推薦</span>` : "";
         
-        html += `<tr class="${rowClass}"><td onclick="toggleBaseline('${uniqueKey}')" style="text-align:left; padding-left:15px;"><div style="margin-bottom:4px;">${isBaseline ? `<span class="baseline-badge">基準</span>` : ""}<span class="source-tag tag-${row.id} clickable-source">${row.name}</span></div>${recommendBadge}</td><td>${row.threshold.toFixed(row.threshold % 1 === 0 ? 0 : 1)} ${statBadges}</td><td>${(row.pSuccess * 100).toFixed(1)}%</td><td style="font-weight:bold;">${optimalIcon}${row.eTotalFinal.toFixed(2)}</td><td>${showCost ? formatMoney(row.totalCost) : "-"}</td><td style="font-weight:bold;">${showCost ? formatMoney(row.costPerAtk) + " / 攻" : "-"}</td><td style="border-left:2px solid #eee; background:#fffaf0;">${marginalCostDisplay}</td></tr>`;
+        html += `<tr class="${rowClass}"><td onclick="toggleBaseline('${uniqueKey}')" style="text-align:left; padding-left:15px;"><div style="margin-bottom:4px;">${isBaseline ? `<span class="baseline-badge">基準</span>` : ""}<span class="source-tag tag-${row.id} clickable-source">${row.name}</span></div>${recommendBadge}</td><td>${formatScore(row.threshold)} ${statBadges}</td><td>${(row.pSuccess * 100).toFixed(1)}%</td><td style="font-weight:bold;">${optimalIcon}${row.eTotalFinal.toFixed(2)}</td><td>${showCost ? formatMoney(row.totalCost) : "-"}</td><td style="font-weight:bold;">${showCost ? formatMoney(row.costPerAtk) + " / 攻" : "-"}</td><td style="border-left:2px solid #eee; background:#fffaf0;">${marginalCostDisplay}</td></tr>`;
     });
     tbody.innerHTML = html;
 }
 
-function getExactPR(targetVal, distData) {
-    let probLose = 0, probTie = 0;  
-    for (let [v, p] of Object.entries(distData)) {
-        let val = parseFloat(v);
-        if (val < targetVal) probLose += p; else if (Math.abs(val - targetVal) < 0.001) probTie += p;
-    }
-    let prRaw = (probLose + (0.5 * probTie)) * 100, prDisplay = Math.floor(prRaw);
+function toDisplayPR(prRaw) {
+    let prDisplay = Math.floor(prRaw);
     if (prDisplay > 99) prDisplay = 99; if (prDisplay < 1 && prRaw > 0) prDisplay = 1; if (prRaw <= 0) prDisplay = 0;
     return prDisplay;
+}
+
+// 以 0.01 分為單位比較，輸入對照表上顯示的數字就能得到相同的 PR
+function getExactPR(targetVal, distData) {
+    const target = Math.round(targetVal * 100);
+    let probLose = 0, probTie = 0;
+    for (let [v, p] of Object.entries(distData)) {
+        const val = Math.round(parseFloat(v) * 100);
+        if (val < target) probLose += p; else if (val === target) probTie += p;
+    }
+    return toDisplayPR((probLose + (0.5 * probTie)) * 100);
 }
 
 function openAnalysis(id, threshold) {
@@ -437,32 +469,32 @@ function openAnalysis(id, threshold) {
     
     document.getElementById('analysis-input-label').innerText = `輸入你實際衝完的總攻擊力${isCalculatingStats ? "(含屬)" : ""}：`;
     
-    const fullSingleDist = getCombinedDistribution(item, globals.main, globals.vice);
+    const fullSingleDist = getCombinedDistribution(item, globals.main, globals.vice, 6);
+    // 門檻表以小數兩位計算，這裡用同樣的進位方式判斷，兩邊才會一致
+    const reachesThreshold = (v) => parseFloat(parseFloat(v).toFixed(2)) >= threshold - 0.0001;
     let filteredDist = {}, totalP = 0;
-    for(let [v, p] of Object.entries(fullSingleDist)) { if (parseFloat(v) >= threshold - 0.0001) totalP += p; }
+    for(let [v, p] of Object.entries(fullSingleDist)) { if (reachesThreshold(v)) totalP += p; }
     if (totalP === 0) { alert("此門檻機率為 0"); return; }
-    for(let [v, p] of Object.entries(fullSingleDist)) { if (parseFloat(v) >= threshold - 0.0001) filteredDist[v] = p / totalP; }
+    for(let [v, p] of Object.entries(fullSingleDist)) { if (reachesThreshold(v)) filteredDist[v] = p / totalP; }
     const totalDist = calculateTotalDistribution(filteredDist, slots);
     currentAnalysisDist = totalDist;
     document.getElementById('modal-title').innerText = `${SHORT_NAMES[id]} - PR值分析 (門檻 >= ${threshold})`;
     document.getElementById('user-total-atk').value = '';
     document.getElementById('user-rank-result').innerHTML = '<div style="color:#7f8c8d; font-weight:bold;">請輸入數值以查看PR值</div>';
     
-    let html = ''; const sortedKeys = Object.keys(totalDist).map(parseFloat).sort((a,b) => b-a);
+    let html = '', hasImpossible = false, cumulative = 0;
+    const prList = Object.entries(totalDist).map(([v, p]) => ({ val: parseFloat(v), prob: p })).sort((a, b) => a.val - b.val)
+        .map(({ val, prob }) => { const pr = toDisplayPR((cumulative + 0.5 * prob) * 100); cumulative += prob; return { val, pr }; });
     const benchmarks = [99, 90, 75, 50, 25, 10, 1];
     benchmarks.forEach(prTarget => {
-        let foundVal = "-";
-        for (let i = sortedKeys.length - 1; i >= 0; i--) { 
-            if (getExactPR(sortedKeys[i], totalDist) >= prTarget) { 
-                foundVal = sortedKeys[i].toFixed(1); 
-                break; 
-            } 
-        }
+        const found = prList.find(x => x.pr >= prTarget);
+        const foundVal = found ? formatScore(found.val) : '-';
+        if (!found) hasImpossible = true;
         let prClass = prTarget >= 90 ? "pr-high" : (prTarget >= 50 ? "pr-mid" : "pr-low");
         html += `<tr><td class="${prClass}">PR ${prTarget}</td><td>${foundVal === '-' ? '<span class="impossible-val">-</span>' : foundVal}</td></tr>`;
     });
     document.getElementById('modal-dist-tbody').innerHTML = html;
-    document.getElementById('pr-warning-msg').style.display = sortedKeys.length === 1 ? 'block' : 'none';
+    document.getElementById('pr-warning-msg').style.display = hasImpossible ? 'block' : 'none';
     document.getElementById('analysis-modal').style.display = 'flex';
 }
 
@@ -473,8 +505,10 @@ document.getElementById('user-total-atk').addEventListener('input', (e) => {
     if (!currentAnalysisDist) return;
     const val = parseFloat(e.target.value), resBox = document.getElementById('user-rank-result');
     if (isNaN(val)) { resBox.innerHTML = '<div style="color:#7f8c8d; font-weight:bold;">請輸入數值以查看PR值</div>'; return; }
-    const pr = getExactPR(val, currentAnalysisDist), minPossible = Math.min(...Object.keys(currentAnalysisDist).map(parseFloat)), maxPossible = Math.max(...Object.keys(currentAnalysisDist).map(parseFloat));
-    if (val < minPossible - 0.001) { resBox.innerHTML = `<div style="color:#c0392b;">數值低於理論最小值 (${minPossible})</div>`; return; }
+    const possible = Object.keys(currentAnalysisDist).map(parseFloat);
+    const pr = getExactPR(val, currentAnalysisDist), minPossible = possible.reduce((a, b) => Math.min(a, b)), maxPossible = possible.reduce((a, b) => Math.max(a, b));
+    if (Math.round(val * 100) > Math.round(maxPossible * 100)) { resBox.innerHTML = `<div style="color:#c0392b;">數值高於理論最大值 (${maxPossible})</div>`; return; }
+    if (Math.round(val * 100) < Math.round(minPossible * 100)) { resBox.innerHTML = `<div style="color:#c0392b;">數值低於理論最小值 (${minPossible})</div>`; return; }
     resBox.innerHTML = `<div class="pr-result-main">${pr} <span style="font-size:1rem; color:#555;">(PR值)</span></div><div class="pr-result-detail"><span>理論最高: ${maxPossible}</span><span>理論最低: ${minPossible}</span></div>`;
 });
 
@@ -527,7 +561,7 @@ function init() {
              noteHtml = `<div style="text-align:center; font-size: 0.8em; color: #bdc3c7; margin: -5px 0 10px 0;">(寵物裝備不適用恢復卡與門檻設定。)</div>`;
         }
 
-        container.insertAdjacentHTML('beforeend', `<div id="card-${item.id}" class="scroll-card hidden"><div class="card-header"><span>${displayName}</span></div><div class="scroll-info-box"><ul class="scroll-name-list">${(SCROLL_NAMES[item.id] || []).map(n => `<li>${n}</li>`).join('')}</ul><div class="info-header-center">單張機率分佈</div><div class="prob-grid">${item.values.map((v, i) => `<div class="prob-item"><span class="prob-val">+${v}</span><span class="prob-rate">${(item.probs[i]*100).toFixed(0)}%</span></div>`).join('')}</div></div><div class="input-row"><div class="input-group"><label>卷軸單價</label><div class="input-wrapper"><input type="number" id="price-scroll-${item.id}" placeholder="0" oninput="handleInput('${item.id}')"></div><div class="currency-preview" id="preview-scroll-${item.id}"></div></div><div class="input-group"><label>衝卷次數 (Slots)</label><div class="input-wrapper"><input type="number" id="slots-${item.id}" value="1" min="1" oninput="handleInput('${item.id}')"></div></div></div>${noteHtml}<div class="table-responsive"><table id="table-${item.id}"><thead><tr><th style="width:15%">目標門檻</th><th style="width:10%">成功率</th><th style="width:15%">期望攻擊力</th><th style="width:10%">平均卷數</th><th style="width:10%">平均恢復卡</th><th style="width:15%">預期總花費</th><th style="width:15%">每 1 攻擊造價</th>${isDark ? "" : '<th style="width:10%" title="輸入實際衝完數值，查看 PR 與對照表">查 PR</th>'}</tr></thead><tbody></tbody></table></div></div>`);
+        container.insertAdjacentHTML('beforeend', `<div id="card-${item.id}" class="scroll-card hidden"><div class="card-header"><span>${displayName}</span></div><div class="scroll-info-box"><ul class="scroll-name-list">${(SCROLL_NAMES[item.id] || []).map(n => `<li>${n}</li>`).join('')}</ul><div class="info-header-center">單張機率分佈</div><div class="prob-grid">${item.values.map((v, i) => `<div class="prob-item"><span class="prob-val">+${v}</span><span class="prob-rate">${(item.probs[i]*100).toFixed(0)}%</span></div>`).join('')}</div></div><div class="input-row"><div class="input-group"><label>卷軸單價</label><div class="input-wrapper"><input type="number" id="price-scroll-${item.id}" placeholder="價格" oninput="handleInput('${item.id}')"></div><div class="currency-preview" id="preview-scroll-${item.id}"></div></div><div class="input-group"><label>衝卷次數 (Slots)</label><div class="input-wrapper"><input type="number" id="slots-${item.id}" value="1" min="1" oninput="handleInput('${item.id}')"></div></div></div>${noteHtml}<div class="table-responsive"><table id="table-${item.id}"><thead><tr><th style="width:15%">目標門檻</th><th style="width:10%">成功率</th><th style="width:15%">期望攻擊力</th><th style="width:10%">平均卷數</th><th style="width:10%">平均恢復卡</th><th style="width:15%">預期總花費</th><th style="width:15%">每 1 攻擊造價</th>${isDark ? "" : '<th style="width:10%" title="輸入實際衝完數值，查看 PR 與對照表">查 PR</th>'}</tr></thead><tbody></tbody></table></div></div>`);
     });
 
     const savedMain = loadInput('global_ratio_main'), savedVice = loadInput('global_ratio_vice'), savedCard = loadInput('global_price_card'), savedInterval = loadInput('global_interval_mode');
