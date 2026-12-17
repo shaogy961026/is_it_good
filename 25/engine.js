@@ -17,20 +17,20 @@
 
 // ---------- 計算機13 一般池 DB ----------
 const DB = {
-  Hat:{den:{Leg:43,Uni:53},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"CD_2",val:2,type:1,wLeg:2,wUni:0},{name:"CD_1",val:1,type:1,wLeg:3,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:31}]},
-  Glove:{den:{Leg:42,Uni:57},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"CritD",val:1,type:1,wLeg:4,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:35}]},
+  Hat:{den:{Leg:43,Uni:53},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"CD_2",val:2,type:1,wLeg:2,wUni:0},{name:"CD_1",val:1,type:1,wLeg:3,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:26}]},
+  Glove:{den:{Leg:42,Uni:57},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"CritD",val:1,type:1,wLeg:4,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:30}]},
   Weapon:{den:{Leg:45,Uni:46},pool:[{name:"Att_13",val:13,type:1,wLeg:2,wUni:0},{name:"Att_10",val:10,type:1,wLeg:0,wUni:3},{name:"Boss_40",val:40,type:1,wLeg:2,wUni:0},{name:"Boss_35",val:35,type:1,wLeg:4,wUni:0},{name:"Boss_30",val:30,type:1,wLeg:0,wUni:3},{name:"Ign_40",val:40,type:1,wLeg:3,wUni:0},{name:"Ign_35",val:35,type:1,wLeg:3,wUni:0},{name:"Ign_30",val:30,type:1,wLeg:0,wUni:4},{name:"OtherStats",val:0,type:1,wLeg:31,wUni:36}]},
   Emblem:{den:{Leg:39,Uni:43},pool:[{name:"Att_13",val:13,type:1,wLeg:2,wUni:0},{name:"Att_10",val:10,type:1,wLeg:0,wUni:3},{name:"Ign_40",val:40,type:1,wLeg:3,wUni:0},{name:"Ign_35",val:35,type:1,wLeg:3,wUni:0},{name:"Ign_30",val:30,type:1,wLeg:0,wUni:4},{name:"OtherStats",val:0,type:1,wLeg:31,wUni:36}]},
-  Accessory:{den:{Leg:41,Uni:41},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"Drop",val:0,type:1,wLeg:3,wUni:0},{name:"Meso",val:0,type:1,wLeg:3,wUni:0},{name:"OtherStats",val:0,type:1,wLeg:24,wUni:34}]},
-  Top:{den:{Leg:41,Uni:63},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"InvincDur",val:0,type:21,wLeg:3,wUni:4},{name:"InvincCh",val:0,type:41,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:43}]},
-  Bottom:{den:{Leg:35,Uni:55},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"Decent",val:0,type:20,wLeg:0,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:10},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:31}]},
-  Shoes:{den:{Leg:38,Uni:53},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:31}]},
-  Cape:{den:{Leg:35,Uni:49},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:31}]}
+  Accessory:{den:{Leg:41,Uni:41},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"Drop",val:0,type:1,wLeg:3,wUni:0},{name:"Meso",val:0,type:1,wLeg:3,wUni:0},{name:"OtherStats",val:0,type:1,wLeg:24,wUni:26}]},
+  Top:{den:{Leg:41,Uni:63},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"InvincDur",val:0,type:21,wLeg:3,wUni:4},{name:"InvincCh",val:0,type:41,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:32}]},
+  Bottom:{den:{Leg:35,Uni:55},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"Decent",val:0,type:20,wLeg:0,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:10},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:26}]},
+  Shoes:{den:{Leg:38,Uni:53},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:26}]},
+  Cape:{den:{Leg:35,Uni:49},pool:[{name:"STR",val:0,type:1,wLeg:4,wUni:5},{name:"HP",val:0,type:1,wLeg:4,wUni:6},{name:"All",val:0,type:1,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:16,wUni:26}]}
 };
 
 // ---------- 計算機13 鏡射專用池 ----------
 const DB_MIRROR = {
-  Hat:{den:{Leg:32,Uni:35},pool:[{name:"STR",val:0,type:1,wLeg:2,wUni:2},{name:"HP",val:0,type:1,wLeg:2,wUni:2},{name:"All",val:0,type:1,wLeg:2,wUni:2},{name:"CD_2",val:2,type:1,wLeg:2,wUni:0},{name:"CD_1",val:1,type:1,wLeg:3,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:1},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:10,wUni:20}]},
+  Hat:{den:{Leg:32,Uni:35},pool:[{name:"STR",val:0,type:1,wLeg:2,wUni:2},{name:"HP",val:0,type:1,wLeg:2,wUni:2},{name:"All",val:0,type:1,wLeg:2,wUni:2},{name:"CD_2",val:2,type:1,wLeg:2,wUni:0},{name:"CD_1",val:1,type:1,wLeg:3,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:10,wUni:17}]},
   Glove:{den:{Leg:31,Uni:39},pool:[{name:"STR",val:0,type:1,wLeg:2,wUni:2},{name:"HP",val:0,type:1,wLeg:2,wUni:2},{name:"All",val:0,type:1,wLeg:2,wUni:2},{name:"CritD",val:1,type:1,wLeg:4,wUni:0},{name:"Decent",val:0,type:20,wLeg:3,wUni:4},{name:"IgnoreDmg",val:0,type:40,wLeg:8,wUni:8},{name:"OtherStats",val:0,type:1,wLeg:10,wUni:21}]},
   Weapon:{den:{Leg:36,Uni:37},pool:[{name:"Att_13",val:13,type:1,wLeg:1,wUni:0},{name:"Att_10",val:10,type:1,wLeg:0,wUni:1},{name:"Boss_40",val:40,type:1,wLeg:1,wUni:0},{name:"Boss_35",val:35,type:1,wLeg:2,wUni:0},{name:"Boss_30",val:30,type:1,wLeg:0,wUni:2},{name:"Ign_40",val:40,type:1,wLeg:2,wUni:0},{name:"Ign_35",val:35,type:1,wLeg:2,wUni:0},{name:"Ign_30",val:30,type:1,wLeg:0,wUni:2},{name:"OtherStats",val:0,type:1,wLeg:28,wUni:32}]},
   Emblem:{den:{Leg:33,Uni:35},pool:[{name:"Att_13",val:13,type:1,wLeg:1,wUni:0},{name:"Att_10",val:10,type:1,wLeg:0,wUni:1},{name:"Ign_40",val:40,type:1,wLeg:2,wUni:0},{name:"Ign_35",val:35,type:1,wLeg:2,wUni:0},{name:"Ign_30",val:30,type:1,wLeg:0,wUni:2},{name:"OtherStats",val:0,type:1,wLeg:28,wUni:32}]},
@@ -623,7 +623,7 @@ function solve(part, spec, level, costs, allowMystic){
   const MYST = allowMystic ? [compileMystic(0),compileMystic(1),compileMystic(2)] : null;
   const COMBC = combWsets.map(W=>compileComb(W));
 
-  // V 值迭代 (Gauss-Seidel 原地更新, 收斂快)
+  // V: 各狀態到達標的期望成本; POL: 各狀態最省動作
   const V=new Float64Array(nStates).fill(1e15);
   const POL=new Array(nStates).fill(null);
   for(let i=0;i<nStates;i++){ if(REACH[i]) V[i]=0; }
@@ -650,26 +650,29 @@ function solve(part, spec, level, costs, allowMystic){
   const on = (c)=> (typeof c==='number' && isFinite(c) && c>0);
   const useV=on(costs.violet), useE=on(costs.equal), useMi=on(costs.mirror), useMy=allowMystic&&on(costs.mystic), useC=on(costs.combine);
 
-  for(let iter=0;iter<6000;iter++){
+  // 依目前的 V, 找出狀態 i 的最省動作
+  function bestAction(i){
+    let best=1e15, act=null;
+    if(useV){ let cc=wholeCost(i,costs.violet,WHOLE.violet); if(cc<best){best=cc;act={type:'violet'};} }
+    if(useE){ let cc=wholeCost(i,costs.equal,WHOLE.equal); if(cc<best){best=cc;act={type:'equal'};} }
+    if(useMi){ let cc=wholeCost(i,costs.mirror,WHOLE.mirror); if(cc<best){best=cc;act={type:'mirror'};} }
+    if(useMy){ for(let L=0;L<3;L++){ let cc=fixCost(i,costs.mystic,MYST[L][i]); if(cc<best){best=cc;act={type:'mystic',lock:L};} } }
+    if(useC){ for(let w=0;w<combWsets.length;w++){ let cc=fixCost(i,costs.combine,COMBC[w][i]); if(cc<best){best=cc;act={type:'combine',W:combWsets[w]};} } }
+    return {best, act};
+  }
+
+  // 階段一：值迭代求出起始策略(不要求收斂, 精確值由階段二求得)
+  for(let iter=0;iter<500;iter++){
     let delta=0;
     for(let i=0;i<nStates;i++){
-      if(REACH[i]){ V[i]=0; continue; }
-      let best=1e15, act=null;
-      if(useV){ let cc=wholeCost(i,costs.violet,WHOLE.violet); if(cc<best){best=cc;act={type:'violet'};} }
-      if(useE){ let cc=wholeCost(i,costs.equal,WHOLE.equal); if(cc<best){best=cc;act={type:'equal'};} }
-      if(useMi){ let cc=wholeCost(i,costs.mirror,WHOLE.mirror); if(cc<best){best=cc;act={type:'mirror'};} }
-      if(useMy){ for(let L=0;L<3;L++){ let cc=fixCost(i,costs.mystic,MYST[L][i]); if(cc<best){best=cc;act={type:'mystic',lock:L};} } }
-      if(useC){ for(let w=0;w<combWsets.length;w++){ let cc=fixCost(i,costs.combine,COMBC[w][i]); if(cc<best){best=cc;act={type:'combine',W:combWsets[w]};} } }
-      const d=Math.abs(best-V[i]); if(d>delta) delta=d;
-      V[i]=best; POL[i]=act;
+      if(REACH[i]) continue;
+      const r=bestAction(i);
+      const d=Math.abs(r.best-V[i]); if(d>delta) delta=d;
+      V[i]=r.best; POL[i]=r.act;
     }
     if(delta<0.005) break;
   }
 
-  // ---- 依最佳策略 POL 計算各方塊種類的「期望顆數」 ----
-  // 對每個狀態, 取其最佳動作的 (selfP, trans), 動作本身消耗 1 顆該 type 的方塊。
-  // 期望顆數遞迴(策略評估)：N_t[i] = ( [該動作type==t] + Σ p·N_t[next] ) / (1 - selfP)
-  // 整洗型(violet/equal/mirror)的候選狀態由收斂後 V 決定(取 V 最小者), 與成本計算一致。
   const CUBE_TYPES = ['violet','mystic','equal','mirror','combine'];
 
   // 取某狀態最佳動作的 {type, selfP, trans:[{k,p}]}
@@ -697,30 +700,72 @@ function solve(part, spec, level, costs, allowMystic){
     return null;
   }
 
-  // 預先取出每個非達標狀態的動作 cell
-  const CELL=new Array(nStates);
-  for(let i=0;i<nStates;i++){ if(!REACH[i] && V[i]<1e14) CELL[i]=actCell(i); }
-
-  // 各 type 一組 N 陣列, 用值迭代解
-  const COUNTS={};
-  CUBE_TYPES.forEach(type=>{
-    const N=new Float64Array(nStates); // 達標狀態 N=0
-    for(let iter=0; iter<6000; iter++){
-      let delta=0;
-      for(let i=0;i<nStates;i++){
-        if(REACH[i] || V[i]>=1e14) continue;
-        const cell=CELL[i]; if(!cell || cell.selfP>0.9999999) continue;
-        let acc = (cell.type===type)?1:0;
-        const tr=cell.trans;
-        for(let j=0;j<tr.length;j++) acc+=tr[j].p*N[tr[j].k];
-        const nv=acc/(1-cell.selfP);
-        const d=Math.abs(nv-N[i]); if(d>delta) delta=d;
-        N[i]=nv;
+  // 策略評估：固定策略下直接解線性方程組(高斯消去), 得到精確值, 不受成功率高低影響。
+  //   (1-selfP)·X[i] − Σ p·X[next] = 右式
+  // 一次解多組右式：各方塊「期望顆數」(該動作消耗的 type 為 1) 與「期望成本」(該動作的方塊單價)。
+  // 整洗型的候選位置由 actCell 依當下的 V 決定(取 V 最小者)。
+  const NT=CUBE_TYPES.length;
+  function evalPolicy(){
+    const act=[], pos=new Int32Array(nStates).fill(-1);
+    for(let i=0;i<nStates;i++){ if(!REACH[i] && POL[i]){ pos[i]=act.length; act.push(i); } }
+    const n=act.length, w=n+NT+1;
+    const M=act.map((i,r)=>{
+      const row=new Float64Array(w), cell=actCell(i);
+      row[r]=1-cell.selfP;
+      row[n+CUBE_TYPES.indexOf(cell.type)]=1;
+      row[n+NT]=costs[cell.type];
+      cell.trans.forEach(t=>{
+        if(REACH[t.k]) return;
+        if(pos[t.k]>=0) row[pos[t.k]]-=t.p;
+        else row[n+NT]+=t.p*1e15;           // 轉到無法達標的狀態
+      });
+      return row;
+    });
+    for(let c=0;c<n;c++){
+      let pv=c; for(let r=c+1;r<n;r++){ if(Math.abs(M[r][c])>Math.abs(M[pv][c])) pv=r; }
+      const tmp=M[c]; M[c]=M[pv]; M[pv]=tmp;
+      const P=M[c];
+      for(let r=c+1;r<n;r++){
+        const R=M[r]; if(R[c]===0) continue;
+        const k=R[c]/P[c];
+        for(let j=c;j<w;j++) R[j]-=k*P[j];
       }
-      if(delta<1e-6) break;
     }
-    COUNTS[type]=N;
-  });
+    const X=Array.from({length:NT+1},()=>new Float64Array(nStates));
+    for(let q=0;q<=NT;q++){
+      for(let r=n-1;r>=0;r--){
+        let a=M[r][n+q];
+        for(let j=r+1;j<n;j++) a-=M[r][j]*X[q][act[j]];
+        X[q][act[r]]=a/M[r][r];
+      }
+    }
+    return X;
+  }
+
+  // 階段二：策略迭代(評估 → 改善), 直到沒有更省的動作為止
+  let SOL=null;
+  for(let round=0;round<100;round++){
+    SOL=evalPolicy();
+    let moved=false;
+    for(let i=0;i<nStates;i++){
+      if(REACH[i]||!POL[i]) continue;
+      const v=SOL[NT][i];
+      if(Math.abs(v-V[i])>1e-9*Math.abs(v)) moved=true;
+      V[i]=v;
+    }
+    const next=[];
+    for(let i=0;i<nStates;i++){
+      if(REACH[i]) continue;
+      const r=bestAction(i);
+      if(r.act && r.best<V[i]*(1-1e-10)) next.push([i,r.act]);   // 確實更省才換, 避免等價動作來回切換
+    }
+    next.forEach(([i,a])=>{ POL[i]=a; });
+    if(!moved && !next.length) break;
+  }
+
+  // 各方塊種類的「期望顆數」, 與期望成本出自同一組解(成本 = Σ 顆數×單價)
+  const COUNTS={};
+  CUBE_TYPES.forEach((type,q)=>{ COUNTS[type]=SOL[q]; });
 
   // 便捷存取: 回傳某狀態各方塊期望顆數 {violet, mystic, equal, mirror, combine}(0 的省略)
   function countsAt(stateIdx){
@@ -814,7 +859,9 @@ function buildGuide(res, spec){
     rows.push({ tiers:s, sorted:srt, act, cost:V[i] });
   }
   // 依成本(越接近達標成本越低)排序, 讓"快完成"的狀態在後
-  rows.sort((a,b)=> b.cost-a.cost);
+  // 成本實質相同者(僅浮點誤差之差)維持狀態順序
+  const key=(r)=>+r.cost.toPrecision(9);
+  rows.sort((a,b)=> key(b)-key(a));
   return rows;
 }
 

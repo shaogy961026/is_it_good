@@ -30,16 +30,18 @@ function getStatConfig() {
 // ==========================================
 // 1. 資料庫 (Database)
 // ==========================================
+// 機率來源：官方機率表（官方提供的機率表.csv）。官方只顯示到小數第二位，實際為 a/b，
+// 故逆向換算為精確整數權重：每一詞條 a/b 四捨五入後與官方顯示值一致，且各池「分子加總 = 分母」。
 const DB = {
-    "Hat": { den: { Leg: 43, Uni: 53 }, pool: [ { name: "STR", val: 0, type: 1, wLeg: 4, wUni: 5, label: "STR %" }, { name: "HP", val: 0, type: 1, wLeg: 4, wUni: 6, label: "HP %" }, { name: "All", val: 0, type: 1, wLeg: 3, wUni: 4, label: "全屬性 %" }, { name: "CD_2", val: 2, type: 1, wLeg: 2, wUni: 0, label: "技能冷卻 -2秒" }, { name: "CD_1", val: 1, type: 1, wLeg: 3, wUni: 0, label: "技能冷卻 -1秒" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 4, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:16, wUni: 31, label: "雜項 (其他屬性)" } ] },
-    "Glove": { den: { Leg: 42, Uni: 57 }, pool: [ { name: "STR", val:0, type: 1, wLeg: 4, wUni: 5, label: "STR %" }, { name: "HP", val:0, type: 1, wLeg: 4, wUni: 6, label: "HP %" }, { name: "All", val:0, type: 1, wLeg: 3, wUni: 4, label: "全屬性 %" }, { name: "CritD", val:1, type: 1, wLeg: 4, wUni: 0, label: "爆擊傷害 %" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 4, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:16, wUni: 35, label: "雜項 (定值/其他)" } ] },
+    "Hat": { den: { Leg: 43, Uni: 53 }, pool: [ { name: "STR", val: 0, type: 1, wLeg: 4, wUni: 5, label: "STR %" }, { name: "HP", val: 0, type: 1, wLeg: 4, wUni: 6, label: "HP %" }, { name: "All", val: 0, type: 1, wLeg: 3, wUni: 4, label: "全屬性 %" }, { name: "CD_2", val: 2, type: 1, wLeg: 2, wUni: 0, label: "技能冷卻 -2秒" }, { name: "CD_1", val: 1, type: 1, wLeg: 3, wUni: 0, label: "技能冷卻 -1秒" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 4, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:16, wUni: 26, label: "雜項 (其他屬性)" } ] },
+    "Glove": { den: { Leg: 42, Uni: 57 }, pool: [ { name: "STR", val:0, type: 1, wLeg: 4, wUni: 5, label: "STR %" }, { name: "HP", val:0, type: 1, wLeg: 4, wUni: 6, label: "HP %" }, { name: "All", val:0, type: 1, wLeg: 3, wUni: 4, label: "全屬性 %" }, { name: "CritD", val:1, type: 1, wLeg: 4, wUni: 0, label: "爆擊傷害 %" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 4, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:16, wUni: 30, label: "雜項 (定值/其他)" } ] },
     "Weapon": { den: { Leg: 45, Uni: 46 }, pool: [ { name: "Att_Pct_13", val: 13, type: 1, wLeg: 2, wUni: 0, label: "物理攻擊力(魔法攻擊力)+13%" }, { name: "Att_Pct_10", val: 10, type: 1, wLeg: 0, wUni: 3, label: "物理攻擊力(魔法攻擊力)+10%" }, { name: "Boss_40", val: 40, type: 1, wLeg: 2, wUni: 0, label: "BOSS傷害+40%" }, { name: "Boss_35", val: 35, type: 1, wLeg: 4, wUni: 0, label: "BOSS傷害+35%" }, { name: "Boss_30", val: 30, type: 1, wLeg: 0, wUni: 3, label: "BOSS傷害+30%" }, { name: "Ignore_40", val: 40, type: 1, wLeg: 3, wUni: 0, label: "無視防禦+40%" }, { name: "Ignore_35", val: 35, type: 1, wLeg: 3, wUni: 0, label: "無視防禦+35%" }, { name: "Ignore_30", val: 30, type: 1, wLeg: 0, wUni: 4, label: "無視防禦+30%" }, { name: "OtherStats", val:0, type:1, wLeg:31, wUni: 36, label: "雜項 (STR/全屬/其他)" } ] },
     "Emblem": { den: { Leg: 39, Uni: 43 }, pool: [ { name: "Att_Pct_13", val: 13, type: 1, wLeg: 2, wUni: 0, label: "物理攻擊力(魔法攻擊力)+13%" }, { name: "Att_Pct_10", val: 10, type: 1, wLeg: 0, wUni: 3, label: "物理攻擊力(魔法攻擊力)+10%" }, { name: "Ignore_40", val: 40, type: 1, wLeg: 3, wUni: 0, label: "無視防禦+40%" }, { name: "Ignore_35", val: 35, type: 1, wLeg: 3, wUni: 0, label: "無視防禦+35%" }, { name: "Ignore_30", val: 30, type: 1, wLeg: 0, wUni: 4, label: "無視防禦+30%" }, { name: "OtherStats", val:0, type:1, wLeg:31, wUni: 36, label: "雜項 (STR/全屬/其他)" } ] },
-    "Accessory": { den: {Leg:41, Uni:41}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"Drop",type:1,wLeg:3,wUni:0, label: "道具掉落率%" }, {name:"Meso",type:1,wLeg:3,wUni:0, label: "楓幣獲得量%" }, {name:"OtherStats",type:1,wLeg:24,wUni: 34, label: "雜項 (MP/其他)"} ] },
-    "Top": { den: {Leg:41, Uni:63}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"InvincDur",type:21,wLeg:3,wUni:4,label:"被擊無敵時間+ (上限1)"}, {name:"InvincCh",type:41,wLeg:3,wUni:4,label:"被擊無敵機率 (上限2)"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:8,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 43, label: "雜項 (反射/回復/其他)"} ] },
-    "Bottom": { den: {Leg:35, Uni:55}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"Decent",type:20,wLeg:0,wUni:4,label:"實用技能 (上限1)"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:10,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 31, label: "雜項 (回復/其他)"} ] },
-    "Shoes": { den: {Leg:38, Uni:53}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"Decent",type:20,wLeg:3,wUni:4,label:"實用技能 (上限1)"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:8,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 31, label: "雜項 (回復/其他)"} ] },
-    "Cape": { den: {Leg:35, Uni:49}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:8,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 31, label: "雜項 (回復/其他)"} ] }
+    "Accessory": { den: {Leg:41, Uni:41}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"Drop",type:1,wLeg:3,wUni:0, label: "道具掉落率%" }, {name:"Meso",type:1,wLeg:3,wUni:0, label: "楓幣獲得量%" }, {name:"OtherStats",type:1,wLeg:24,wUni: 26, label: "雜項 (MP/其他)"} ] },
+    "Top": { den: {Leg:41, Uni:63}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"InvincDur",type:21,wLeg:3,wUni:4,label:"被擊無敵時間+ (上限1)"}, {name:"InvincCh",type:41,wLeg:3,wUni:4,label:"被擊無敵機率 (上限2)"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:8,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 32, label: "雜項 (反射/回復/其他)"} ] },
+    "Bottom": { den: {Leg:35, Uni:55}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"Decent",type:20,wLeg:0,wUni:4,label:"實用技能 (上限1)"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:10,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 26, label: "雜項 (回復/其他)"} ] },
+    "Shoes": { den: {Leg:38, Uni:53}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"Decent",type:20,wLeg:3,wUni:4,label:"實用技能 (上限1)"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:8,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 26, label: "雜項 (回復/其他)"} ] },
+    "Cape": { den: {Leg:35, Uni:49}, pool: [ {name:"STR",type:1,wLeg:4,wUni:5,label:"STR %"}, {name:"HP",type:1,wLeg:4,wUni:6,label:"HP %"}, {name:"All",type:1,wLeg:3,wUni:4,label:"全屬性 %"}, {name:"IgnoreDmg",type:40,wLeg:8,wUni:8,label:"被擊中無視傷害 (上限2)"}, {name:"OtherStats",type:1,wLeg:16,wUni: 26, label: "雜項 (回復/其他)"} ] }
 };
 
 // ──────────────────────────────────────────
@@ -50,7 +52,7 @@ const DB = {
 // 物理攻擊力% 為「物攻/魔攻」代表值，魔攻%/總傷害% 等併入 OtherStats。
 // ──────────────────────────────────────────
 const DB_MIRROR = {
-    "Hat": { den: { Leg: 32, Uni: 35 }, pool: [ { name: "STR", val: 0, type: 1, wLeg: 2, wUni: 2, label: "STR %" }, { name: "HP", val: 0, type: 1, wLeg: 2, wUni: 2, label: "HP %" }, { name: "All", val: 0, type: 1, wLeg: 2, wUni: 2, label: "全屬性 %" }, { name: "CD_2", val: 2, type: 1, wLeg: 2, wUni: 0, label: "技能冷卻 -2秒" }, { name: "CD_1", val: 1, type: 1, wLeg: 3, wUni: 0, label: "技能冷卻 -1秒" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 1, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:10, wUni: 20, label: "雜項 (其他屬性)" } ] },
+    "Hat": { den: { Leg: 32, Uni: 35 }, pool: [ { name: "STR", val: 0, type: 1, wLeg: 2, wUni: 2, label: "STR %" }, { name: "HP", val: 0, type: 1, wLeg: 2, wUni: 2, label: "HP %" }, { name: "All", val: 0, type: 1, wLeg: 2, wUni: 2, label: "全屬性 %" }, { name: "CD_2", val: 2, type: 1, wLeg: 2, wUni: 0, label: "技能冷卻 -2秒" }, { name: "CD_1", val: 1, type: 1, wLeg: 3, wUni: 0, label: "技能冷卻 -1秒" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 4, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:10, wUni: 17, label: "雜項 (其他屬性)" } ] },
     "Glove": { den: { Leg: 31, Uni: 39 }, pool: [ { name: "STR", val:0, type: 1, wLeg: 2, wUni: 2, label: "STR %" }, { name: "HP", val:0, type: 1, wLeg: 2, wUni: 2, label: "HP %" }, { name: "All", val:0, type: 1, wLeg: 2, wUni: 2, label: "全屬性 %" }, { name: "CritD", val:1, type: 1, wLeg: 4, wUni: 0, label: "爆擊傷害 %" }, { name: "Decent", val:0, type: 20, wLeg: 3, wUni: 4, label: "實用的技能 (上限1)" }, { name: "IgnoreDmg", val:0, type: 40, wLeg: 8, wUni: 8, label: "被擊中無視傷害 (上限2)" }, { name: "OtherStats", val:0, type:1, wLeg:10, wUni: 21, label: "雜項 (定值/其他)" } ] },
     "Weapon": { den: { Leg: 36, Uni: 37 }, pool: [ { name: "Att_Pct_13", val: 13, type: 1, wLeg: 1, wUni: 0, label: "物理攻擊力(魔法攻擊力)+13%" }, { name: "Att_Pct_10", val: 10, type: 1, wLeg: 0, wUni: 1, label: "物理攻擊力(魔法攻擊力)+10%" }, { name: "Boss_40", val: 40, type: 1, wLeg: 1, wUni: 0, label: "BOSS傷害+40%" }, { name: "Boss_35", val: 35, type: 1, wLeg: 2, wUni: 0, label: "BOSS傷害+35%" }, { name: "Boss_30", val: 30, type: 1, wLeg: 0, wUni: 2, label: "BOSS傷害+30%" }, { name: "Ignore_40", val: 40, type: 1, wLeg: 2, wUni: 0, label: "無視防禦+40%" }, { name: "Ignore_35", val: 35, type: 1, wLeg: 2, wUni: 0, label: "無視防禦+35%" }, { name: "Ignore_30", val: 30, type: 1, wLeg: 0, wUni: 2, label: "無視防禦+30%" }, { name: "OtherStats", val:0, type:1, wLeg:28, wUni: 32, label: "雜項 (STR/全屬/其他)" } ] },
     "Emblem": { den: { Leg: 33, Uni: 35 }, pool: [ { name: "Att_Pct_13", val: 13, type: 1, wLeg: 1, wUni: 0, label: "物理攻擊力(魔法攻擊力)+13%" }, { name: "Att_Pct_10", val: 10, type: 1, wLeg: 0, wUni: 1, label: "物理攻擊力(魔法攻擊力)+10%" }, { name: "Ignore_40", val: 40, type: 1, wLeg: 2, wUni: 0, label: "無視防禦+40%" }, { name: "Ignore_35", val: 35, type: 1, wLeg: 2, wUni: 0, label: "無視防禦+35%" }, { name: "Ignore_30", val: 30, type: 1, wLeg: 0, wUni: 2, label: "無視防禦+30%" }, { name: "OtherStats", val:0, type:1, wLeg:28, wUni: 32, label: "雜項 (STR/全屬/其他)" } ] },
@@ -295,8 +297,15 @@ function getLockedItem(part, mode, specialLock) {
 // ==========================================
 let simState = {
     running: false, results: {}, totalIterations: 1000000, currentIter: 0, chunkSize: 500000, 
-    pools: null, mode: '', calcType: 'violet', lockedInfo: null, useRules: false, mathData: null
+    pools: null, part: '', mode: '', calcType: 'violet', lockedInfo: null, useRules: false, mathData: null
 };
+
+// 運算期間鎖住所有設定，避免中途切換造成模擬與數學理論使用不同條件
+function setControlsDisabled(disabled) {
+    ['btnRun', 'partSelect', 'modeSelect', 'equipLevel', 'calcType', 'lockSelect', 'iterSelect'].forEach(id => {
+        document.getElementById(id).disabled = disabled;
+    });
+}
 
 function startProcess() {
     const part = document.getElementById('partSelect').value;
@@ -307,7 +316,7 @@ function startProcess() {
     
     if (typeof gtag === 'function') gtag('event', 'run_simulation', {'part': part, 'count': iter, 'type': calcType});
 
-    simState.running = true; simState.mode = mode; simState.calcType = calcType;
+    simState.running = true; simState.part = part; simState.mode = mode; simState.calcType = calcType;
     simState.useRules = useRules; simState.totalIterations = iter; simState.pools = prepareSimulationData(part);
     simState.currentIter = 0; simState.results = {}; simState.lockedInfo = null;
 
@@ -329,9 +338,7 @@ function startProcess() {
         }
     }
 
-    document.getElementById('btnRun').disabled = true;
-    document.getElementById('calcType').disabled = true;
-    document.getElementById('equipLevel').disabled = true; 
+    setControlsDisabled(true);
     
     document.getElementById('progressContainer').style.display = 'block';
     document.getElementById('progressBar').style.width = '0%';
@@ -388,7 +395,7 @@ function runChunk() {
         
         // 追加不鎖定時的位置統計
         if (calcType === 'mystic' && !lockedInfo) {
-            analyzePositionalLines(lineVals, mode, results, document.getElementById('partSelect').value);
+            analyzePositionalLines(lineVals, mode, results, simState.part);
         }
     }
 
@@ -1190,41 +1197,64 @@ function calcMath_AccessoryDropMeso(useRules, lockedInfo) {
     return runGenericC63('Accessory', config, ID_MAP, check3, useRules, lockedInfo);
 }
 
-function calculatePositionalMath(part, mode, mathData) {
+// 紅閃不鎖定時「指定排」的理論值：依序列舉三排，並套用與模擬相同的排他規則
+// (前面排數已達上限的詞條會被排除，使後面排數的有效分母變小)。
+function calculatePositionalMath(part, mode, mathData, useRules) {
     const cfg = getDB(part);
     const rates = PROB_CONFIG.mystic.rates;
     const targets = getSpecTargets(mode);
+    const JUNK = { name: 'Junk', type: 1 };
 
-    targets.forEach(t => {
-        const getProbInRank = (rank) => {
-            let wSum = 0;
-            if (t.id === 'AnyBA') {
-                wSum = (cfg.pool.find(p=>p.name==='Boss_40')?.[`w${rank}`]||0) + (cfg.pool.find(p=>p.name==='Att_Pct_13')?.[`w${rank}`]||0);
-            } else if (t.id === 'AnyDM') {
-                wSum = (cfg.pool.find(p=>p.name==='Drop')?.[`w${rank}`]||0) + (cfg.pool.find(p=>p.name==='Meso')?.[`w${rank}`]||0);
-            } else if (t.id === 'HP_Top') {
-                wSum = rank === 'Leg' ? (cfg.pool.find(p=>p.name==='HP')?.[`w${rank}`]||0) : 0;
-            } else if (t.id === 'All_Top') {
-                wSum = rank === 'Leg' ? (cfg.pool.find(p=>p.name==='All')?.[`w${rank}`]||0) : 0;
-            } else if (t.id === 'STR_Top') {
-                wSum = rank === 'Leg' ? (cfg.pool.find(p=>p.name==='STR')?.[`w${rank}`]||0) : 0;
-            } else {
-                wSum = cfg.pool.find(p=>p.name===t.id)?.[`w${rank}`]||0;
-            }
-            return wSum / cfg.den[rank];
-        };
+    // 各稀有度的詞條與權重；權重總和不足分母時補 Junk (與模擬的展開池一致)
+    const pools = {};
+    ['Leg', 'Uni'].forEach(rank => {
+        const items = cfg.pool.map(p => ({ p: p, w: p[`w${rank}`] || 0 })).filter(x => x.w > 0);
+        const sum = items.reduce((acc, x) => acc + x.w, 0);
+        if (sum < cfg.den[rank]) items.push({ p: JUNK, w: cfg.den[rank] - sum });
+        pools[rank] = items;
+    });
 
-        const pL = getProbInRank('Leg'), pU = getProbInRank('Uni');
-        const pR2 = rates[1]*pL + (1-rates[1])*pU;
-        const pR3 = rates[2]*pL + (1-rates[2])*pU;
+    // 某一排的所有可能結果：prev 為前面已抽出的詞條
+    const rowOutcomes = (slot, prev) => {
+        const out = [];
+        [['Leg', rates[slot]], ['Uni', 1 - rates[slot]]].forEach(([rank, rankProb]) => {
+            if (rankProb <= 0) return;
+            const valid = pools[rank].filter(x => {
+                const rule = RULE_DEF[x.p.type];
+                return !useRules || !rule || prev.filter(q => q.type === x.p.type).length < rule.limit;
+            });
+            const den = valid.reduce((acc, x) => acc + x.w, 0);
+            valid.forEach(x => out.push({ p: x.p, rank: rank, prob: rankProb * x.w / den }));
+        });
+        return out;
+    };
 
-        mathData[`Pos_R3_${t.id}`] = pR3;
-        mathData[`Pos_R23_${t.id}`] = 1 - (1-pR2)*(1-pR3);
+    const isMatch = (t, o) => {
+        if (t.id === 'AnyBA') return o.p.name === 'Boss_40' || o.p.name === 'Att_Pct_13';
+        if (t.id === 'AnyDM') return o.p.name === 'Drop' || o.p.name === 'Meso';
+        if (t.id === 'HP_Top') return o.rank === 'Leg' && o.p.name === 'HP';
+        if (t.id === 'All_Top') return o.rank === 'Leg' && o.p.name === 'All';
+        if (t.id === 'STR_Top') return o.rank === 'Leg' && o.p.name === 'STR';
+        return o.p.name === t.id;
+    };
+
+    targets.forEach(t => { mathData[`Pos_R3_${t.id}`] = 0; mathData[`Pos_R23_${t.id}`] = 0; });
+    rowOutcomes(0, []).forEach(o0 => {
+        rowOutcomes(1, [o0.p]).forEach(o1 => {
+            rowOutcomes(2, [o0.p, o1.p]).forEach(o2 => {
+                const prob = o0.prob * o1.prob * o2.prob;
+                targets.forEach(t => {
+                    const hit3 = isMatch(t, o2);
+                    if (hit3) mathData[`Pos_R3_${t.id}`] += prob;
+                    if (hit3 || isMatch(t, o1)) mathData[`Pos_R23_${t.id}`] += prob;
+                });
+            });
+        });
     });
 }
 
 function finishProcess() {
-    const part = document.getElementById('partSelect').value;
+    const part = simState.part;
     const useRules = true; 
     const lockedInfo = simState.lockedInfo;
 
@@ -1245,15 +1275,13 @@ function finishProcess() {
     
     // 追加不鎖定時的數學統計
     if (simState.calcType === 'mystic' && !simState.lockedInfo) {
-        calculatePositionalMath(part, simState.mode, mathData);
+        calculatePositionalMath(part, simState.mode, mathData, useRules);
     }
     
     renderResults(simState.results, simState.mode, mathData);
     
     document.getElementById('statusText').innerText = "運算完成";
-    document.getElementById('btnRun').disabled = false;
-    document.getElementById('calcType').disabled = false;
-    document.getElementById('equipLevel').disabled = false;
+    setControlsDisabled(false);
 
     simState.running = false;
 }

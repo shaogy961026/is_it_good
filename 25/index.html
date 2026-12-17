@@ -339,7 +339,9 @@ function doSolve(){
   });
   if(en('combine')) compare.push(['全程只用結合', solveLimited({combine:1}), {combine:1}]);
   // 依成本排序取前三名(去除無法達成/重複成本)
-  compare.sort((a,b)=>a[1]-b[1]);
+  // 成本實質相同時, 方塊種類較少的策略優先(避免列出實際沒用到的方塊)
+  const costKey=(c)=>+c[1].toPrecision(9);
+  compare.sort((a,b)=> costKey(a)-costKey(b) || Object.keys(a[2]).length-Object.keys(b[2]).length);
   const top3=[]; const seenCost=new Set();
   for(const c of compare){
     if(!isFinite(c[1])||c[1]>=1e12) continue;
