@@ -3,6 +3,7 @@ let g_allScenarioResults = null;
 let g_simulationAborted = false; 
 let g_isPreviewMode = false;
 let g_savedCustomPath = null; 
+let g_calcContext = null; // 本次計算結果所對應的裝備等級/起始星/目標星（避免算完後改選單造成結果錯配）
 
 // 屬性與攻擊力累積表
 const STAR_STATS = {
@@ -277,6 +278,17 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
 
     const MIN_ITER = targetStar === 28 ? 25000 : targetStar >= 26 ? 5000 : 500;
     const BUG_CAP  = 200000;
+    // K>0 時「期望值 + K×標準差」沒有收斂保證，策略可能在幾個選項間無限循環。
+    // 策略變動次數超過上限即視為循環，提早結束並標記 converged=false。
+    // 實測正常收斂的變動次數：23★以下最多約 200 次；24★以上收斂慢，可能達 20 萬次，故上限分開設定。
+    const MAX_POLICY_CHANGES = targetStar <= 23 ? 2000 : 250000;
+    let policyChanges = 0;
+    let converged = false;
+    // 迴圈內重複使用的固定資料，先整理好避免每次迭代重建
+    const couponList  = Object.entries(couponPrices).map(([s, price]) => [parseInt(s), price]);
+    const limitList   = Object.entries(specialCouponPrices.limit);
+    const limit50List = Object.entries(specialCouponPrices.limit50);
+    const limit30List = Object.entries(specialCouponPrices.limit30);
     for (let iter = 0; iter < BUG_CAP; iter++) {
         let maxDiff = 0;
         for (let n = targetStar - 1; n >= 0; n--) {
@@ -291,8 +303,7 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
             let forcedRec = (forcedPath && forcedPath.forcedRecoveryMethods) ? forcedPath.forcedRecoveryMethods[n] : 'auto';
 
             if (!forcedPath) {
-                for (const [cpnStar, price] of Object.entries(couponPrices)) {
-                    let s = parseInt(cpnStar);
+                for (const [s, price] of couponList) {
                     if (s > n && s <= targetStar) {
                         let cost = price;
                         let v_new = cost + V[s];
@@ -363,7 +374,7 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
                     bestD = (p * D[n+1] + r * d_d) / (1 - k);
                     
                     bestType = type; bestName = actionName; bestLimitStar = limitStar; 
-                    bestRecChoice = recChoice; bestActionCost = actionCost;
+                    bestRecChoice = r > 0 ? recChoice : null; bestActionCost = actionCost;
                 }
             };
 
@@ -386,17 +397,17 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
             }
 
             let nextStar = n + 1;
-            for (const [ls, price] of Object.entries(specialCouponPrices.limit)) {
+            for (const [ls, price] of limitList) {
                 if (nextStar <= parseInt(ls) && (!forcedMethod || forcedMethod === `limit_${ls}`)) {
                     evalTransition('limit', price, 1.0, 0, 0, `突破券100%(${ls}星)`, ls);
                 }
             }
-            for (const [ls, price] of Object.entries(specialCouponPrices.limit50)) {
+            for (const [ls, price] of limit50List) {
                 if (nextStar <= parseInt(ls) && (!forcedMethod || forcedMethod === `limit50_${ls}`)) {
                     evalTransition('limit50', price, 0.5, 0.5, 0, `突破券50%(${ls}星)`, ls);
                 }
             }
-            for (const [ls, price] of Object.entries(specialCouponPrices.limit30)) {
+            for (const [ls, price] of limit30List) {
                 if (nextStar <= parseInt(ls) && (!forcedMethod || forcedMethod === `limit30_${ls}`)) {
                     evalTransition('limit30', price, 0.3, 0.7, 0, `突破券30%(${ls}星)`, ls);
                 }
@@ -407,6 +418,11 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
 
             V[n] = bestV; Var[n] = bestVar; D[n] = bestD; CPN[n] = bestCPN; EQ[n] = bestEQ;
             
+            const prevPolicy = Policy[n];
+            if (prevPolicy && (prevPolicy.type !== bestType || prevPolicy.limitStar !== bestLimitStar || prevPolicy.recChoice !== bestRecChoice)) {
+                policyChanges++;
+            }
+
             if (bestType) {
                 Policy[n] = { type: bestType, name: bestName, limitStar: bestLimitStar, recChoice: bestRecChoice, cost: bestActionCost };
                 if (bestType === 'coupon') Policy[n].target = bestLimitStar;
@@ -418,7 +434,8 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
                 maxDiff = Math.max(maxDiff, Math.abs(bestScore - oldScore));
             }
         }
-        if (iter >= MIN_ITER - 1 && maxDiff < 1e-6) break;
+        if (iter >= MIN_ITER - 1 && maxDiff < 1e-6) { converged = true; break; }
+        if (policyChanges > MAX_POLICY_CHANGES) break;
     }
 
     if (forcedPath && forcedPath.initialJump) {
@@ -437,7 +454,7 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
     const recoveryJump = (forcedPath && forcedPath.recoveryJump)
         ? { target: forcedPath.recoveryJump, cost: couponPrices[forcedPath.recoveryJump] || 0 }
         : null;
-    return { V, Var, D, CPN, EQ, Policy, recoveryJump };
+    return { V, Var, D, CPN, EQ, Policy, recoveryJump, converged };
 }
 
 // 從 baseMDP（已精確解至 T-1 = n）外推一步至 T = n+1
@@ -831,10 +848,10 @@ document.addEventListener('DOMContentLoaded', () => {
         shareBtn: document.getElementById('share-settings-btn'),
     };
     
-    function getStatData() {
-        const level = dom.equipLevelSelect.value;
-        const start = parseInt(dom.startStarSelect.value, 10) || 0;
-        const target = parseInt(dom.targetStarSelect.value, 10) || 0;
+    function getStatData(context = null) {
+        const level = context ? context.equipLevel : dom.equipLevelSelect.value;
+        const start = context ? context.startStar : (parseInt(dom.startStarSelect.value, 10) || 0);
+        const target = context ? context.targetStar : (parseInt(dom.targetStarSelect.value, 10) || 0);
         const table = STAR_STATS[level];
         if (!table) return null;
 
@@ -908,13 +925,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let minCost = Infinity;
         g_allScenarioResults.forEach(r => {
-            const cost = (r.stats && r.stats.avgCost) ? r.stats.avgCost : r.theoreticalResult.totalCost;
+            const cost = r.theoreticalResult.totalCost;
             if (cost < minCost) minCost = cost;
         });
         
         if (minCost === Infinity) return;
 
-        const data = getStatData();
+        const data = getStatData(g_calcContext);
         if (!data) return;
         
         const mainRatio = parseFloat(dom.ratioMain.value);
@@ -1117,7 +1134,7 @@ document.addEventListener('DOMContentLoaded', () => {
         costsHtml += '</tbody></table>';
         dom.costsTableContainer.innerHTML = costsHtml;
 
-        const floorTo2 = v => (Math.floor(v * 10000) / 100).toFixed(2);
+        const floorTo2 = v => (Math.floor(v * 10000 + 1e-6) / 100).toFixed(2); // 加微小值避免浮點誤差少捨 0.01%
         let probsHtml = '<table class="data-table"><thead><tr><th>星等</th><th>成功</th><th>維持</th><th>破壞</th></tr></thead><tbody>';
         
         activeProbabilities.forEach((p, n) => {
@@ -1443,7 +1460,8 @@ document.addEventListener('DOMContentLoaded', () => {
                            .replace(/\(累積: (.+?)\)/g, (match, p1) => `(累積: ${formatCost(parseFloat(p1.replace(/,/g, '')), exchangeRate)} ${currencyName})`)
                            .replace(/\(補償一件裝備 \+(.+?)，/g, (match, p1) => `(補償一件裝備 +${formatCost(parseFloat(p1.replace(/,/g, '')), exchangeRate)} ${currencyName}，`)
                            .replace(/\(選用完全復原花費 \+(.+?)，/g, (match, p1) => `(選用完全復原花費 +${formatCost(parseFloat(p1.replace(/,/g, '')), exchangeRate)} ${currencyName}，`)
-                           .replace(/\(券費: (.+?)\)/g, (match, p1) => `(券費: ${formatCost(parseFloat(p1.replace(/,/g, '')), exchangeRate)} ${currencyName})`);
+                           .replace(/\(券費: (.+?)\)/g, (match, p1) => `(券費: ${formatCost(parseFloat(p1.replace(/,/g, '')), exchangeRate)} ${currencyName})`)
+                           .replace(/(★券跳至 \d+星 \+)([\d,.]+)/g, (match, p1, p2) => `${p1}${formatCost(parseFloat(p2.replace(/,/g, '')), exchangeRate)} ${currencyName}`);
             }).join('\n');
         } else {
              dom.modalLogContent.innerHTML = '<p>模擬未執行或目標星數過高，無單次紀錄。</p>';
@@ -1601,7 +1619,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const getDetailBtn = (index, title) => `<button class="btn-details" onclick="openModal(${index}, '${title}')">查看模擬過程</button>`;
         const getAllDataBtn = (index, title) => `<button class="btn-details" onclick="openAllDataModal(${index}, '${title}')">查看分布與列表</button>`;
 
-        const displayTargetStar = parseInt(dom.targetStarSelect.value, 10);
+        const displayTargetStar = g_calcContext.targetStar;
         const highStarApproxNote = displayTargetStar >= 29
             ? `<span style="color:#e67e22; font-weight:bold; margin-left:8px;">⚠️ ${displayTargetStar}★ 目標：理論值為近似值，因演算法在高星數下難以完全收斂，僅供參考。</span>`
             : '';
@@ -1839,8 +1857,33 @@ document.addEventListener('DOMContentLoaded', () => {
         ];
 
         g_allScenarioResults = [];
+        g_calcContext = { equipLevel, startStar, targetStar };
+        const customData = getCustomPathData(); // 計算途中畫面可操作，先固定本次的自訂路徑設定
         const SIMULATION_TIMEOUT = timeoutSeconds * 1000;
         const YI = 100000000;
+
+        // 各 K 值的最佳解與策略的 Z 無關，只需求解一次供所有策略共用
+        const effectiveSolveStar = Math.min(targetStar, 28);
+        const effectiveKValues = targetStar > 28 ? [0] : K_VALUES;
+        const candidateMDPs = [];
+        for (let k = 0; k < effectiveKValues.length; k++) {
+            const K = effectiveKValues[k];
+            dom.startButton.textContent = `求解最佳策略中 (${k+1}/${effectiveKValues.length})...`;
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            // 傳遞 traceDiscount 給最佳化計算引擎
+            const mdp = solveMDPExact(effectiveSolveStar, equipLevel, compensationPrice, couponPrices, specialCouponPrices, costDiscount, vipDiscount, activeProbabilities, K, traceDiscount);
+            if (K > 0 && !mdp.converged) continue; // 未收斂的數值不可信，不列入候選
+
+            let finalMDP = mdp;
+            if (targetStar >= 29) {
+                finalMDP = extrapolateMDPStep(mdp, 28, equipLevel, compensationPrice, activeProbabilities, K, costDiscount, traceDiscount);
+                if (targetStar >= 30) {
+                    finalMDP = extrapolateMDPStep(finalMDP, 29, equipLevel, compensationPrice, activeProbabilities, K, costDiscount, traceDiscount);
+                }
+            }
+            candidateMDPs.push(finalMDP);
+        }
 
         for (let i = 0; i < strategies.length; i++) {
             await new Promise(resolve => setTimeout(resolve, 10));
@@ -1850,21 +1893,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let bestGlobalMDP = null;
             let minGlobalZScore = Infinity;
 
-            const effectiveSolveStar = Math.min(targetStar, 28);
-            const effectiveKValues = targetStar > 28 ? [0] : K_VALUES;
-
-            for (let K of effectiveKValues) {
-                // 傳遞 traceDiscount 給最佳化計算引擎
-                const mdp = solveMDPExact(effectiveSolveStar, equipLevel, compensationPrice, couponPrices, specialCouponPrices, costDiscount, vipDiscount, activeProbabilities, K, traceDiscount);
-
-                let finalMDP = mdp;
-                if (targetStar >= 29) {
-                    finalMDP = extrapolateMDPStep(mdp, 28, equipLevel, compensationPrice, activeProbabilities, K, costDiscount, traceDiscount);
-                    if (targetStar >= 30) {
-                        finalMDP = extrapolateMDPStep(finalMDP, 29, equipLevel, compensationPrice, activeProbabilities, K, costDiscount, traceDiscount);
-                    }
-                }
-
+            for (const finalMDP of candidateMDPs) {
                 let safeVar = Math.max(0, finalMDP.Var[startStar]);
                 let currentZScore = (finalMDP.V[startStar] + strategy.Z * Math.sqrt(safeVar)) / YI;
 
@@ -1967,107 +1996,102 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
         
-        const enableCustomPathCheckbox = document.getElementById('enable-custom-path');
-        if (enableCustomPathCheckbox && enableCustomPathCheckbox.checked) {
-            const customData = getCustomPathData();
+        if (customData) {
+            const { startStar, forcedRecoveryMethods } = customData;
 
-            if (customData) {
-                const { startStar, forcedRecoveryMethods } = customData;
+            // 與主策略使用同一個求解器；初始跳躍不交給求解器改寫策略表，改在外層處理（只在開局用一次）
+            const solveData = { ...customData, initialJump: null };
 
-                // 與主策略使用同一個求解器；初始跳躍不交給求解器改寫策略表，改在外層處理（只在開局用一次）
-                const solveData = { ...customData, initialJump: null };
-
-                let customMDP;
-                if (targetStar >= 29) {
-                    const base28 = solveMDPExact(
-                        28, equipLevel, compensationPrice, couponPrices, specialCouponPrices,
-                        costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, solveData
-                    );
-                    customMDP = extrapolateCustomStep(base28, 28, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRecoveryMethods[28], base28.recoveryJump);
-                    if (targetStar >= 30) {
-                        customMDP = extrapolateCustomStep(customMDP, 29, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRecoveryMethods[29], customMDP.recoveryJump);
-                    }
-                } else {
-                    customMDP = solveMDPExact(
-                        targetStar, equipLevel, compensationPrice, couponPrices, specialCouponPrices,
-                        costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, solveData
-                    );
+            let customMDP;
+            if (targetStar >= 29) {
+                const base28 = solveMDPExact(
+                    28, equipLevel, compensationPrice, couponPrices, specialCouponPrices,
+                    costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, solveData
+                );
+                customMDP = extrapolateCustomStep(base28, 28, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRecoveryMethods[28], base28.recoveryJump);
+                if (targetStar >= 30) {
+                    customMDP = extrapolateCustomStep(customMDP, 29, equipLevel, compensationPrice, activeProbabilities, costDiscount, traceDiscount, forcedRecoveryMethods[29], customMDP.recoveryJump);
                 }
-
-                const initialJumpAct = customData.initialJump
-                    ? { type: 'coupon', target: customData.initialJump, cost: couponPrices[customData.initialJump] || 0, name: `使用${customData.initialJump}星券` }
-                    : null;
-                const theoryStar = initialJumpAct ? initialJumpAct.target : startStar;
-                const initialJumpCost = initialJumpAct ? initialJumpAct.cost : 0;
-
-                const theoreticalResult = {
-                    totalCost: initialJumpCost + customMDP.V[theoryStar],
-                    totalDestructions: customMDP.D[theoryStar],
-                    totalCouponCost: initialJumpCost + customMDP.CPN[theoryStar],
-                    totalEquipCost: customMDP.EQ[theoryStar]
-                };
-
-                let customStats = null, customFirstRunLog = null, customAllCosts = null, customAllDestroys = null;
-
-                if (!g_simulationAborted) {
-                    const customRuns = { costs: [], destroys: [], enhanceCosts: [], destroyCosts: [], couponCosts: [] };
-                    const customSimStart = Date.now();
-                    for (let j = 0; j < numSimulations; j++) {
-                        if (g_simulationAborted || (Date.now() - customSimStart) > SIMULATION_TIMEOUT) break;
-                        if (j > 0 && j % 200 === 0) await new Promise(resolve => setTimeout(resolve, 0));
-                        const keepLog = (j === 0);
-                        const result = simulateCustomTrial(equipLevel, targetStar, compensationPrice, customMDP.Policy, initialJumpAct, costDiscount, vipDiscount, activeProbabilities, startStar, keepLog, customMDP.recoveryJump, traceDiscount);
-                        if (result.aborted) break;
-                        customRuns.costs.push(result.totalCost);
-                        customRuns.destroys.push(result.totalDestroys);
-                        customRuns.enhanceCosts.push(result.totalEnhancementCost);
-                        customRuns.destroyCosts.push(result.totalDestructionCost);
-                        customRuns.couponCosts.push(result.totalCouponCost);
-                        if (keepLog) customFirstRunLog = result.log;
-                    }
-                    if (customRuns.costs.length >= 100 || customRuns.costs.length === numSimulations) {
-                        customStats = calculateStatistics(customRuns);
-                        customAllCosts = customRuns.costs;
-                        customAllDestroys = customRuns.destroys;
-                    } else {
-                        // 自訂路徑模擬未完成（超時/中斷）：與主策略超時相同處理，整體改為只顯示理論值，避免結果表因缺少模擬數據而出錯
-                        g_simulationAborted = true;
-                    }
-                }
-
-                let initPolicyForDesc = customMDP.Policy;
-                if (initialJumpAct) {
-                    initPolicyForDesc = [...customMDP.Policy];
-                    initPolicyForDesc[startStar] = initialJumpAct;
-                }
-                const customInitPathDesc = generatePathDescriptionMDP(startStar, targetStar, initPolicyForDesc);
-                let recoveryPolicyForDesc = customMDP.Policy;
-                if (customMDP.recoveryJump) {
-                    recoveryPolicyForDesc = [...customMDP.Policy];
-                    const rj = customMDP.recoveryJump;
-                    recoveryPolicyForDesc[12] = { type: 'coupon', target: rj.target, cost: rj.cost, name: `使用${rj.target}星券` };
-                }
-                const customRecoverPathDesc = targetStar > 12
-                    ? generatePathDescriptionMDP(12, targetStar, recoveryPolicyForDesc)
-                    : '無破壞風險';
-
-                g_allScenarioResults.push({
-                    name: '自訂路徑',
-                    desc: '您手動指定的強化策略（自選跳躍方式與各星等強化方式）。',
-                    theoreticalResult: theoreticalResult,
-                    stats: customStats,
-                    allCosts: customAllCosts,
-                    allDestroys: customAllDestroys,
-                    strategyGuide: customMDP.Policy,
-                    firstRunRawLog: customFirstRunLog,
-                    compensationPrice: compensationPrice,
-                    startStar: startStar,
-                    pathDescription: {
-                        init: customInitPathDesc,
-                        recover: customRecoverPathDesc
-                    }
-                });
+            } else {
+                customMDP = solveMDPExact(
+                    targetStar, equipLevel, compensationPrice, couponPrices, specialCouponPrices,
+                    costDiscount, vipDiscount, activeProbabilities, 0, traceDiscount, solveData
+                );
             }
+
+            const initialJumpAct = customData.initialJump
+                ? { type: 'coupon', target: customData.initialJump, cost: couponPrices[customData.initialJump] || 0, name: `使用${customData.initialJump}星券` }
+                : null;
+            const theoryStar = initialJumpAct ? initialJumpAct.target : startStar;
+            const initialJumpCost = initialJumpAct ? initialJumpAct.cost : 0;
+
+            const theoreticalResult = {
+                totalCost: initialJumpCost + customMDP.V[theoryStar],
+                totalDestructions: customMDP.D[theoryStar],
+                totalCouponCost: initialJumpCost + customMDP.CPN[theoryStar],
+                totalEquipCost: customMDP.EQ[theoryStar]
+            };
+
+            let customStats = null, customFirstRunLog = null, customAllCosts = null, customAllDestroys = null;
+
+            if (!g_simulationAborted) {
+                const customRuns = { costs: [], destroys: [], enhanceCosts: [], destroyCosts: [], couponCosts: [] };
+                const customSimStart = Date.now();
+                for (let j = 0; j < numSimulations; j++) {
+                    if (g_simulationAborted || (Date.now() - customSimStart) > SIMULATION_TIMEOUT) break;
+                    if (j > 0 && j % 200 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                    const keepLog = (j === 0);
+                    const result = simulateCustomTrial(equipLevel, targetStar, compensationPrice, customMDP.Policy, initialJumpAct, costDiscount, vipDiscount, activeProbabilities, startStar, keepLog, customMDP.recoveryJump, traceDiscount);
+                    if (result.aborted) break;
+                    customRuns.costs.push(result.totalCost);
+                    customRuns.destroys.push(result.totalDestroys);
+                    customRuns.enhanceCosts.push(result.totalEnhancementCost);
+                    customRuns.destroyCosts.push(result.totalDestructionCost);
+                    customRuns.couponCosts.push(result.totalCouponCost);
+                    if (keepLog) customFirstRunLog = result.log;
+                }
+                if (customRuns.costs.length >= 100 || customRuns.costs.length === numSimulations) {
+                    customStats = calculateStatistics(customRuns);
+                    customAllCosts = customRuns.costs;
+                    customAllDestroys = customRuns.destroys;
+                } else {
+                    // 自訂路徑模擬未完成（超時/中斷）：與主策略超時相同處理，整體改為只顯示理論值，避免結果表因缺少模擬數據而出錯
+                    g_simulationAborted = true;
+                }
+            }
+
+            let initPolicyForDesc = customMDP.Policy;
+            if (initialJumpAct) {
+                initPolicyForDesc = [...customMDP.Policy];
+                initPolicyForDesc[startStar] = initialJumpAct;
+            }
+            const customInitPathDesc = generatePathDescriptionMDP(startStar, targetStar, initPolicyForDesc);
+            let recoveryPolicyForDesc = customMDP.Policy;
+            if (customMDP.recoveryJump) {
+                recoveryPolicyForDesc = [...customMDP.Policy];
+                const rj = customMDP.recoveryJump;
+                recoveryPolicyForDesc[12] = { type: 'coupon', target: rj.target, cost: rj.cost, name: `使用${rj.target}星券` };
+            }
+            const customRecoverPathDesc = targetStar > 12
+                ? generatePathDescriptionMDP(12, targetStar, recoveryPolicyForDesc)
+                : '無破壞風險';
+
+            g_allScenarioResults.push({
+                name: '自訂路徑',
+                desc: '您手動指定的強化策略（自選跳躍方式與各星等強化方式）。',
+                theoreticalResult: theoreticalResult,
+                stats: customStats,
+                allCosts: customAllCosts,
+                allDestroys: customAllDestroys,
+                strategyGuide: customMDP.Policy,
+                firstRunRawLog: customFirstRunLog,
+                compensationPrice: compensationPrice,
+                startStar: startStar,
+                pathDescription: {
+                    init: customInitPathDesc,
+                    recover: customRecoverPathDesc
+                }
+            });
         }
 
         displayFinalResult();
