@@ -88,6 +88,30 @@ const enhancementCosts = {
     '250': [217500, 434600, 651600, 868600, 1085600, 1302600, 1519600, 1736600, 1953700, 2170700, 8870300, 20401400, 37156000, 61864300, 109359100, 111431000, 136717000, 174034100, 492280600, 848105800, 387009800, 438804400, 494760300, 555008800, 619680000, 688902000, 762801400, 841503600, 925132300, 1013810000],
 };
 
+// 計算單次強化費用（支援活動7折與VIP折扣相乘，以及防爆費用計算）
+function getStepEnhancementCost(equipLevel, n, costDiscount, vipDiscount, preventDestruction = false) {
+    const baseCost = enhancementCosts[equipLevel]?.[n];
+    if (baseCost === undefined) return undefined;
+
+    // 計算折扣倍率：VIP (僅 0~16 星有效) 與 活動 30% 折扣「相乘」
+    let multiplier = 1.0;
+    if (n <= 16 && vipDiscount > 0) {
+        multiplier *= (1 - vipDiscount);
+    }
+    if (costDiscount) {
+        multiplier *= 0.70;
+    }
+
+    // 折扣後的基本費用（無條件進位至個位數；加上 1e-9 避免浮點數誤差如 100.00000000001 被多進位）
+    const discountedBase = Math.ceil(baseCost * multiplier - 1e-9);
+
+    // 若勾選防爆 (15~17星)：遊戲機制為「折扣後費用 + 2倍原價」(防爆額外收的200%不吃折扣)
+    if (preventDestruction) {
+        return discountedBase + (baseCost * 2);
+    }
+    return discountedBase;
+}
+
 const SETTINGS_KEY = 'starforceSimulatorSettings_v6';
 
 const DEFAULT_SETTINGS = {
@@ -379,19 +403,15 @@ function solveMDPExact(targetStar, equipLevel, compensationPrice, couponPrices, 
             };
 
             const originalBaseCost = enhancementCosts[equipLevel][n];
-            let totalDiscountRate = 0;
-            if (costDiscount) totalDiscountRate += 0.30;
-            if (n <= 16) totalDiscountRate += vipDiscount;
 
             if (originalBaseCost !== undefined && (!forcedMethod || forcedMethod === 'no_prev')) {
-                let costNoPrev = totalDiscountRate > 0 ? originalBaseCost * (1 - totalDiscountRate) : originalBaseCost;
+                let costNoPrev = getStepEnhancementCost(equipLevel, n, costDiscount, vipDiscount, false);
                 let probs = activeProbabilities[n];
                 evalTransition('sf', costNoPrev, probs.success, probs.keep, probs.destroy, '直接強化(不防爆)');
             }
 
             if (n >= 15 && n <= 17 && originalBaseCost !== undefined && (!forcedMethod || forcedMethod === 'prev')) {
-                let costPrev = originalBaseCost * 3;
-                if (totalDiscountRate > 0) costPrev -= originalBaseCost * totalDiscountRate;
+                let costPrev = getStepEnhancementCost(equipLevel, n, costDiscount, vipDiscount, true);
                 let probs = activeProbabilities[n];
                 evalTransition('sf_prev', costPrev, probs.success, probs.keep + probs.destroy, 0, '直接強化(防爆)');
             }
@@ -1119,17 +1139,13 @@ document.addEventListener('DOMContentLoaded', () => {
             : '成功/維持/破壞機率表';
             
         let costsHtml = '<table class="data-table"><thead><tr><th>星等</th><th>強化費用(楓幣)</th></tr></thead><tbody>';
+
         for(let n = 0; n < maxStar; n++) {
             const originalBaseCost = enhancementCosts[equipLevel][n];
-            let finalCost = originalBaseCost;
-            let totalDiscountRate = 0;
-            if (costDiscount) totalDiscountRate += 0.30;
-            if (n <= 16) totalDiscountRate += vipDiscount;
-            if (totalDiscountRate > 0) {
-                finalCost = originalBaseCost * (1 - totalDiscountRate);
-            }
-            const highlightStyle = (totalDiscountRate > 0) ? 'color:#d35400; font-weight:bold;' : '';
-            costsHtml += `<tr><td>${n} → ${n+1}</td><td><span style="${highlightStyle}">${Math.round(finalCost).toLocaleString()}</span></td></tr>`;
+            const finalCost = getStepEnhancementCost(equipLevel, n, costDiscount, vipDiscount, false);
+            const hasDiscount = costDiscount || (n <= 16 && vipDiscount > 0);
+            const highlightStyle = hasDiscount ? 'color:#d35400; font-weight:bold;' : '';
+            costsHtml += `<tr><td>${n} → ${n+1}</td><td><span style="${highlightStyle}">${finalCost.toLocaleString()}</span></td></tr>`;
         }
         costsHtml += '</tbody></table>';
         dom.costsTableContainer.innerHTML = costsHtml;
