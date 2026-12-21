@@ -288,7 +288,7 @@ document.addEventListener("DOMContentLoaded", function() {
             name: "卷軸",
             items: [
                 { name: "機率型卷軸分析",          url: toolUrl(11) },
-                { name: "機率型卷軸複合動態策略",   url: toolUrl(18) },
+                { name: "機率型卷軸複合策略分析",   url: toolUrl(18) },
                 { name: "咒文的痕跡策略分析",       url: toolUrl(24) }
             ]
         },
