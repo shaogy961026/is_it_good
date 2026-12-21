@@ -34,29 +34,29 @@ const baseStarProbabilities = [
     { success: 0.030, destroy: 0.194, keep: 0.776 }, { success: 0.010, destroy: 0.198, keep: 0.792 },
 ];
 
+// 遊戲機率表與下方規則不符的星等，直接採用遊戲實測值（比規則結果差 0.0001%）
+const GAME_PROB_OVERRIDES = {
+    22: { keep: 0.69505,  destroy: 0.1212   }, // 遊戲：18.375% / 69.505% / 12.12%
+    25: { keep: 0.736782, destroy: 0.179218 }, // 遊戲：8.40% / 73.6782% / 17.9218%
+};
+
 // 已套用「刪除星力捕捉，成功率永久 1.05 倍」的新機率表
-const starProbabilities = baseStarProbabilities.map(p => {
+// 成功率 ×1.05，失敗(維持)與破壞依比例扣減。遊戲的機率表只存到 0.0001%（百分比小數第 4 位），
+// 實測規則：失敗率四捨五入到 0.0001%，破壞率 = 100% − 成功 − 失敗（18/21/23★ 截圖驗證）
+const starProbabilities = baseStarProbabilities.map((p, n) => {
     const newSuccess = Math.min(1.0, p.success * 1.05);
+    if (GAME_PROB_OVERRIDES[n]) return { success: newSuccess, ...GAME_PROB_OVERRIDES[n] };
+    if (p.destroy === 0) return { success: newSuccess, destroy: 0, keep: Math.max(0, 1.0 - newSuccess) };
     const scale = (1.0 - newSuccess) / (1.0 - p.success);
-    const newDestroy = p.destroy * scale;
-    return { 
-        success: newSuccess, 
-        destroy: newDestroy, 
-        keep: Math.max(0, 1.0 - newSuccess - newDestroy) 
+    const newKeep = Math.round(p.keep * scale * 1e6 + 1e-6) / 1e6; // 加微小值避免 .5 剛好被浮點誤差捨掉（如 21★ 67.64375%）
+    return {
+        success: newSuccess,
+        destroy: Math.max(0, 1.0 - newSuccess - newKeep),
+        keep: newKeep
     };
 });
 
-// 痕跡完全修復費用表
-const TRACE_RECOVERY_COSTS = {
-    15: { equips: 1, mesos: { 140: 149000000,   150: 183000000,   160: 200000000,   200: 217000000,   250: 423000000   } },
-    16: { equips: 1, mesos: { 140: 484000000,   150: 596000000,   160: 651000000,   200: 706000000,   250: 1380000000  } },
-    17: { equips: 1, mesos: { 140: 896000000,   150: 1110000000,  160: 1210000000,  200: 1310000000,  250: 2550000000  } },
-    18: { equips: 1, mesos: { 140: 1950000000,  150: 2400000000,  160: 2620000000,  200: 2840000000,  250: 5540000000  } },
-    19: { equips: 2, mesos: { 140: 3790000000,  150: 4660000000,  160: 5090000000,  200: 5520000000,  250: 10800000000 } },
-    20: { equips: 2, mesos: { 140: 8030000000,  150: 9880000000,  160: 10800000000, 200: 11800000000, 250: 22900000000 } },
-    21: { equips: 3, mesos: { 140: 10100000000, 150: 12400000000, 160: 13500000000, 200: 14900000000, 250: 29000000000 } },
-    22: { equips: 4, mesos: { 140: 14100000000, 150: 17300000000, 160: 19000000000, 200: 21200000000, 250: 41400000000 } },
-};
+// 痕跡完全修復費用表 TRACE_RECOVERY_COSTS：由強化費用推導，定義在下方 enhancementCosts 之後
 
 function getTraceMesos(traceStar, equipLevel, traceDiscount = false) {
     const entry = TRACE_RECOVERY_COSTS[traceStar];
@@ -111,6 +111,51 @@ function getStepEnhancementCost(equipLevel, n, costDiscount, vipDiscount, preven
     }
     return discountedBase;
 }
+
+// 痕跡完全修復：需備用裝備數
+const TRACE_RECOVERY_EQUIPS = { 15: 1, 16: 1, 17: 1, 18: 1, 19: 2, 20: 2, 21: 3, 22: 4 };
+// 支援痕跡完全修復的裝備等級（130 等不支援）
+const TRACE_SUPPORTED_LEVELS = ['140', '150', '160', '200', '250'];
+
+/**
+ * 痕跡楓幣費 = 從 12★ 衝到目標星的期望強化費用（官方推導方式），條件：
+ *   成功率 ×1.05、破壞機率 -30%（依比例壓縮）、強化費用 7 折、15~17★ 開防爆（防爆費 = 基礎價 ×2，不打折）、
+ *   破壞後回到 12★；結果無條件進位到 3 位有效數字。
+ *   12>13 ~ 19>20 用目前的強化費用；20>21、21>22 一律用除數 150 的基礎價（1000 + 等級³ × (星+1)^2.7 ÷ 150）。
+ * 驗證：舊官方公告 140~250 等 15~22★ 共 40 格全數吻合；現行 250 等 20★ 229 億、22★ 414 億與遊戲一致。
+ */
+function computeTraceRecoveryMesos(equipLevel) {
+    const L = Number(equipLevel);
+    const costs = enhancementCosts[equipLevel];
+    const ceilSig3 = x => {
+        const unit = 10 ** (Math.floor(Math.log10(x)) - 2);
+        return Math.round(Math.ceil(x / unit - 1e-9) * unit); // 減微小值避免浮點誤差多進一位
+    };
+    const result = {};
+    let E = 0; // 從 12★ 到目前星數的期望費用
+    for (let n = 12; n <= 21; n++) {
+        const { success: p, destroy: d } = baseStarProbabilities[n];
+        const safeguard = n >= 15 && n <= 17;
+        const baseCost = n >= 20
+            ? Math.round((1000 + L ** 3 * (n + 1) ** 2.7 / 150) / 100) * 100
+            : costs[n];
+        const pEff = p * 1.05;
+        const dEff = safeguard ? 0 : d * 0.7 * ((1 - pEff) / (1 - p));
+        const cost = baseCost * (safeguard ? 2.7 : 0.7);
+        E = E * (1 + dEff / pEff) + cost / pEff;
+        if (n + 1 >= 15) result[n + 1] = ceilSig3(E);
+    }
+    return result;
+}
+
+const TRACE_RECOVERY_COSTS = {};
+TRACE_SUPPORTED_LEVELS.forEach(level => {
+    const mesosByStar = computeTraceRecoveryMesos(level);
+    Object.entries(TRACE_RECOVERY_EQUIPS).forEach(([star, equips]) => {
+        TRACE_RECOVERY_COSTS[star] ??= { equips, mesos: {} };
+        TRACE_RECOVERY_COSTS[star].mesos[level] = mesosByStar[star];
+    });
+});
 
 const SETTINGS_KEY = 'starforceSimulatorSettings_v6';
 
@@ -1150,7 +1195,12 @@ document.addEventListener('DOMContentLoaded', () => {
         costsHtml += '</tbody></table>';
         dom.costsTableContainer.innerHTML = costsHtml;
 
-        const floorTo2 = v => (Math.floor(v * 10000 + 1e-6) / 100).toFixed(2); // 加微小值避免浮點誤差少捨 0.01%
+        // 完整顯示機率（同遊戲：至少兩位小數，其餘有幾位顯示幾位，如 10.50%、61.3075%、5.70087%）
+        // 先取到小數第 10 位消除浮點誤差（如 66.44500000000001），再去掉尾端多餘的 0
+        const fmtPct = v => {
+            const [intPart, decPart = ''] = (v * 100).toFixed(10).replace(/0+$/, '').split('.');
+            return `${intPart}.${decPart.padEnd(2, '0')}`;
+        };
         let probsHtml = '<table class="data-table"><thead><tr><th>星等</th><th>成功</th><th>維持</th><th>破壞</th></tr></thead><tbody>';
         
         activeProbabilities.forEach((p, n) => {
@@ -1160,22 +1210,22 @@ document.addEventListener('DOMContentLoaded', () => {
             const baseP = starProbabilities[n];
             
             // 成功機率比對
-            const actSuccStr = floorTo2(p.success);
-            const baseSuccStr = floorTo2(baseP.success);
+            const actSuccStr = fmtPct(p.success);
+            const baseSuccStr = fmtPct(baseP.success);
             const succDisp = (actSuccStr !== baseSuccStr) 
                 ? `<span style="color:#d35400; font-weight:bold;">${actSuccStr}%</span>` 
                 : `${actSuccStr}%`;
 
             // 維持機率比對
-            const actKeepStr = floorTo2(p.keep);
-            const baseKeepStr = floorTo2(baseP.keep);
+            const actKeepStr = fmtPct(p.keep);
+            const baseKeepStr = fmtPct(baseP.keep);
             const keepDisp = (actKeepStr !== baseKeepStr) 
                 ? `<span style="color:#d35400; font-weight:bold;">${actKeepStr}%</span>` 
                 : `${actKeepStr}%`;
 
             // 破壞機率比對
-            const actDestStr = floorTo2(p.destroy);
-            const baseDestStr = floorTo2(baseP.destroy);
+            const actDestStr = fmtPct(p.destroy);
+            const baseDestStr = fmtPct(baseP.destroy);
             const destDisp = (actDestStr !== baseDestStr) 
                 ? `<span style="color:#d35400; font-weight:bold;">${actDestStr}%</span>` 
                 : `${actDestStr}%`;
@@ -1184,7 +1234,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         
         probsHtml += '</tbody></table>';
-        probsHtml += `<p style="margin:4px 0 0; font-size:0.8rem; color:#888;">※ 數值無條件捨去至小數點第二位（同官方習慣）</p>`;
         dom.probsTableContainer.innerHTML = probsHtml;
 
         dom.traceTableTitle.innerHTML = traceDiscount 
@@ -1198,7 +1247,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             traceHtml = `
                 <p style="margin:0 0 8px; font-size:0.82rem; color:#555; line-height:1.6;">
-                    數值來源：官方公告（2026/07）。合計 = 需備用裝備數 × 裝備補償價格（${compensationPrice.toLocaleString()} 楓幣）＋ 痕跡楓幣費
+                    痕跡楓幣費依官方推導方式，由目前的強化費用計算（從 12★ 衝到該星的期望費用）。合計 = 需備用裝備數 × 裝備補償價格（${compensationPrice.toLocaleString()} 楓幣）＋ 痕跡楓幣費
                 </p>
                 <table class="data-table">
                     <thead>
