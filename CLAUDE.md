@@ -6,6 +6,7 @@
 
 - 部署規範見 `.claude/rules/deployment.md`（每次啟動自動載入）：**未經使用者明確同意，不得 `git push` 或觸發任何 CI/CD。**
 - `.claude/settings.json` 已將 `git push` 與 GitHub Actions 觸發指令設為「需詢問」，執行前 Claude Code 一定會跳出確認。
+- 頁面文案（標題、副標題、說明、按鈕）只寫給網站使用者看：使用者跟 Claude 溝通時說的話（例如改版動機「不用每次強化都回來記錄」、跟舊版的比較）不要寫進頁面。判斷方式：沒看過這段對話的玩家讀了會不會看不懂、或覺得莫名其妙？會的話就不要加。
 
 ## Skills
 

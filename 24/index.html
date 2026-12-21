@@ -3,47 +3,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>新楓之谷 咒文的痕跡動態規劃策略器 BETA</title>
+    <title>新楓之谷 咒文的痕跡策略分析</title>
     <style>
+        html { scrollbar-gutter: stable; }
         body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; background: #F8FAFC; padding: 20px; color: #1e293b; }
-        .container { max-width: 900px; margin: 0 auto; background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .container { max-width: 1000px; margin: 0 auto; background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
         h1 { text-align: center; color: #2c3e50; font-size: 1.6rem; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-top: 0; }
-        
+
         .box { background: #f1f5f9; padding: 20px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 20px; }
         .grid-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
-        
+
         .input-group { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
         .input-group label { font-weight: bold; color: #34495e; font-size: 0.95rem; }
         .input-group input[type="number"] { padding: 6px; width: 100px; text-align: right; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
-        
-        .highlight-text { color: #e74c3c; font-weight: bold; }
-        
+
         .checkbox-group { display: flex; align-items: center; gap: 8px; background: #fff3cd; border: 1px solid #ffeeba; padding: 10px 15px; border-radius: 6px; margin-bottom: 15px; color: #856404; font-weight: bold; cursor: pointer; }
         .checkbox-group input[type="checkbox"] { transform: scale(1.3); cursor: pointer; }
-        
+
         .btn { display: block; width: 100%; padding: 12px; background: #1E40AF; color: white; border: none; border-radius: 6px; font-size: 1.1rem; cursor: pointer; margin: 20px 0; font-weight: bold; transition: 0.2s; }
         .btn:hover { background: #1a5276; }
-        
-        .result-box { background: #e8f4f8; border-left: 5px solid #3498db; padding: 15px; margin-top: 15px; font-size: 1.1rem; }
-        
-        .navigator-box { background: #fff8e1; border: 2px solid #f1c40f; padding: 20px; border-radius: 8px; margin-top: 20px; }
-        .nav-header { display: flex; justify-content: space-between; background: #fff; padding: 15px; border-radius: 6px; border: 1px solid #f1c40f; flex-wrap: wrap; gap: 15px; }
-        .nav-stats { flex: 1; font-size: 1.1rem; min-width: 200px; line-height: 1.6; }
-        .nav-result { padding: 15px; background: #fff; border-radius: 6px; font-size: 1.2rem; font-weight: bold; text-align: center; border: 2px dashed #e67e22; margin-top: 15px; color: #d35400; }
-        
-        .action-btns { display: flex; justify-content: center; gap: 15px; margin-top: 20px; flex-wrap: wrap; }
-        .action-btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 1.1rem; font-weight: bold; transition: 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .btn-success { background: #27ae60; color: white; }
-        .btn-success:hover { background: #2ecc71; }
-        .btn-fail { background: #e74c3c; color: white; }
-        .btn-fail:hover { background: #c0392b; }
-        .btn-clean { background: #f39c12; color: white; }
-        .btn-clean:hover { background: #d35400; }
-        .btn-reset { background: #8e44ad; color: white; }
-        .btn-reset:hover { background: #732d91; }
-        
-        .restart-btn { background: #95a5a6; color: white; padding: 8px 15px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 10px; }
-        .restart-btn:hover { background: #7f8c8d; }
+
+        .card { border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+        .card h3 { margin-top: 0; font-size: 1.1em; color: #2c3e50; border-left: 4px solid #2980b9; padding-left: 10px; }
+        .note { font-size: 0.85em; color: #666; background: #f1f5f9; padding: 10px; border-radius: 4px; line-height: 1.6; }
+
+        .rule-reset { color: #c0392b; font-weight: bold; }
+        .rule-keep { color: #219150; font-weight: bold; }
+        .rule-watch { color: #b9770e; font-weight: bold; }
+
+        /* 決策表 */
+        .strat-table-container { overflow-x: auto; width: 100%; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.95em; }
+        th, td { padding: 8px 10px; text-align: center; border: 1px solid #e0e0e0; }
+        th { background: #f1f3f5; color: #495057; font-weight: 600; }
+        .strat-table th, .strat-table td { white-space: nowrap; min-width: 34px; }
+        .strat-row-header { background: #f1f5f9; font-weight: bold; border-right: 2px solid #ddd; }
+        th.diag-cell-wrapper { padding: 0 !important; vertical-align: top; }
+        .diag-container {
+            position: relative; min-width: 130px; height: 56px;
+            background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cline x1='0' y1='0' x2='100%25' y2='100%25' stroke='%23aaaaaa' stroke-width='1.5'/%3E%3C/svg%3E") #eee no-repeat center center;
+            background-size: 100% 100%;
+        }
+        .diag-top { position: absolute; top: 5px; right: 10px; font-size: 0.9em; color: #555; font-weight: bold; }
+        .diag-bottom { position: absolute; bottom: 5px; left: 10px; font-size: 0.9em; color: #555; font-weight: bold; }
+        .cell-keep { background-color: rgba(46, 204, 113, 0.2); color: #219150; font-weight: bold; }
+        .cell-watch { background-color: rgba(241, 196, 15, 0.22); color: #b9770e; font-weight: bold; }
+        .cell-reset { background-color: rgba(231, 76, 60, 0.12); color: #c0392b; font-weight: bold; }
+        .cell-na { color: #ccc; }
+
+        /* 比較表 */
+        .val-best { color: #219150; font-weight: bold; }
+        .val-extra { display: block; font-size: 0.8em; color: #c0392b; font-weight: normal; }
+
     </style>
 </head>
 <body>
@@ -52,20 +63,20 @@
 <script src="../shared-nav.js"></script>
 <script src="../shared-subtitle.js"></script>
 <div class="container">
-    <h1>新楓之谷 咒文的痕跡動態規劃策略器 BETA</h1>
+    <h1>新楓之谷 咒文的痕跡策略分析</h1>
     <div id="tool-subtitle"></div>
-    
+
     <div class="box">
         <label class="checkbox-group">
             <input type="checkbox" id="halfEvent" onchange="updateDiscountDisplay()"> 啟用【咒文的痕跡減半】活動 (所有消耗折半)
         </label>
-        
+
         <div class="grid-layout">
             <div>
                 <h3 style="margin-top:0; color:#2c3e50;">裝備與機率設定</h3>
                 <div class="input-group">
                     <label>總共需強化次數 (N)</label>
-                    <input type="number" id="inp_slots" value="10" min="1">
+                    <input type="number" id="inp_slots" value="10" min="1" max="30">
                 </div>
                 <div class="input-group">
                     <label>卷軸成功機率 (%)<div style="font-size: 0.8rem; color: #7f8c8d; font-weight: normal; margin-top: 4px;">(手藝公會fevertime加成請加上後輸入)</div></label>
@@ -76,7 +87,7 @@
                     <input type="number" id="inp_fail" value="85" disabled style="background:#f0f2f5;">
                 </div>
             </div>
-            
+
             <div>
                 <h3 style="margin-top:0; color:#2c3e50;">咒文消耗設定</h3>
                 <div class="input-group">
@@ -104,59 +115,68 @@
         </div>
     </div>
 
-    <button class="btn" onclick="runDP()">執行計算</button>
+    <button class="btn" onclick="runCalc()">執行計算</button>
 
-    <div id="result" class="result-box" style="display: none;">
-        <b>達成全過的數學預期總咒文消耗：</b> <span id="res_expected_cost" class="highlight-text" style="font-size: 1.3rem;"></span> 個
-    </div>
-
-    <div id="navigator" class="navigator-box" style="display: none;">
-        <h3 style="margin-top: 0; color: #d35400;">實戰策略導航器</h3>
-        
-        <div class="nav-header">
-            <div class="nav-stats">
-                <div>目標進度：<strong style="color:#27ae60;" id="nav_success">0</strong> / <span id="nav_max_slots">10</span> 次成功</div>
-                <div>失敗次數：<strong style="color:#c0392b;" id="nav_fail">0</strong> 次</div>
-                <div>剩餘可衝：<strong style="color:#2980b9;" id="nav_remain">10</strong> 洞</div>
-            </div>
-            <div class="nav-stats" style="text-align: right; min-width: 150px;">
-                <div style="font-size: 0.95rem; color:#7f8c8d;">累積消耗咒文</div>
-                <div style="font-size: 1.4rem; color:#e67e22; font-weight:bold;" id="nav_cost">0</div>
-                <button class="restart-btn" onclick="initNavigator()">🔄 清空重置導航器</button>
+    <div id="results" style="display:none;">
+        <div class="card">
+            <h3>咒文最低消耗 - 決策表</h3>
+            <p class="note">
+                <b>怎麼看：</b>每列是「目前裝備上已經用掉的強化次數（成功 + 失敗）」，每欄是「其中成功幾次」。<br>
+                <span class="rule-keep">留</span>：之後都不會再用回真，直接強化到底；次數用完就用純白卷軸洗掉 1 次失敗再強化，直到全部成功。<br>
+                <span class="rule-watch">觀察</span>：繼續強化，但之後還有可能要回真，請繼續對照表格。<br>
+                <span class="rule-reset">回真</span>：使用亞克回真全部重來。<br>
+                <span style="color:#999;">(註：用純白卷軸洗掉 1 次失敗後，已用次數減 1、成功次數不變，再對照表格即可)</span>
+            </p>
+            <div class="strat-table-container">
+                <table class="strat-table" id="stratTable"></table>
             </div>
         </div>
 
-        <div id="nav_suggestion" class="nav-result">請等待運算...</div>
-        
-        <div id="nav_actions" class="action-btns"></div>
+        <div class="card">
+            <h3>策略成本比較</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 34%;">策略模式</th>
+                        <th>平均咒文消耗</th>
+                        <th>平均強化次數</th>
+                        <th>平均純白卷軸</th>
+                        <th>平均回真次數</th>
+                    </tr>
+                </thead>
+                <tbody id="compareBody"></tbody>
+            </table>
+        </div>
+
     </div>
 </div>
 
 <script>
-// 全域變數儲存 DP 結果與當前狀態
-let V = [];
-let Policy = [];
+// ==========================================
+// 狀態：s = 成功次數、f = 失敗次數（自上次回真起算），s + f = 已用掉的強化次數
+// 規則：還有剩餘次數就強化；次數用完時用純白卷軸洗掉 1 次失敗再強化
+//      （還有剩餘次數時先用純白卷軸不會比較省，所以只在次數用完時使用）
+// 策略只需決定每個狀態「留」或「洗(回真)」
+// ==========================================
+const MAX_SLOTS = 30;
 let N = 0;
-let currentState = { s: 0, f: 0, cost: 0 };
-let currentCosts = { scroll: 0, clean: 0, reset: 0 };
+let P = 0;
+let costs = { scroll: 0, clean: 0, reset: 0 };
+let optimal = null;          // { result, resetAt[s][f] }
+let baseline = null;         // 從不回真
 
 function updateFailRate() {
     let prob = parseFloat(document.getElementById('inp_prob').value) || 0;
-    if (prob > 100) prob = 100;
-    if (prob < 0) prob = 0;
+    prob = Math.min(100, Math.max(0, prob));
     document.getElementById('inp_fail').value = (100 - prob).toFixed(2).replace(/\.00$/, '');
 }
 
 function updateDiscountDisplay() {
-    let isHalf = document.getElementById('halfEvent').checked;
-    let ids = ['scroll', 'clean', 'reset'];
-    
-    ids.forEach(id => {
-        let rawValue = parseInt(document.getElementById('inp_cost_' + id).value) || 0;
-        let dispEl = document.getElementById('disp_cost_' + id);
-        
+    const isHalf = document.getElementById('halfEvent').checked;
+    ['scroll', 'clean', 'reset'].forEach(id => {
+        const rawValue = parseInt(document.getElementById('inp_cost_' + id).value) || 0;
+        const dispEl = document.getElementById('disp_cost_' + id);
         if (isHalf) {
-            // 與 DP 計算邏輯保持一致，使用向下取整
             dispEl.innerText = `(減半後: ${Math.floor(rawValue / 2)})`;
             dispEl.style.display = 'block';
         } else {
@@ -165,115 +185,190 @@ function updateDiscountDisplay() {
     });
 }
 
-function runDP() {
-    N = parseInt(document.getElementById('inp_slots').value) || 10;
-    let prob = (parseFloat(document.getElementById('inp_prob').value) || 15) / 100.0;
-    
-    let rawCostScroll = parseInt(document.getElementById('inp_cost_scroll').value) || 0;
-    let rawCostClean = parseInt(document.getElementById('inp_cost_clean').value) || 0;
-    let rawCostReset = parseInt(document.getElementById('inp_cost_reset').value) || 0;
-    
-    let isHalf = document.getElementById('halfEvent').checked;
-    
-    // 計算折扣後消耗 (向下取整)
-    let c_s = isHalf ? Math.floor(rawCostScroll / 2) : rawCostScroll;
-    let c_c = isHalf ? Math.floor(rawCostClean / 2) : rawCostClean;
-    let c_r = isHalf ? Math.floor(rawCostReset / 2) : rawCostReset;
-    
-    currentCosts = { scroll: c_s, clean: c_c, reset: c_r };
+function readSettings() {
+    const slots = parseInt(document.getElementById('inp_slots').value);
+    const prob = parseFloat(document.getElementById('inp_prob').value);
+    if (!(slots >= 1 && slots <= MAX_SLOTS)) { alert(`強化次數請輸入 1 ~ ${MAX_SLOTS}`); return false; }
+    if (!(prob > 0 && prob <= 100)) { alert('成功機率請輸入大於 0、最多 100 的數字'); return false; }
+    const isHalf = document.getElementById('halfEvent').checked;
+    const cost = id => {
+        const raw = Math.max(0, parseInt(document.getElementById('inp_cost_' + id).value) || 0);
+        return isHalf ? Math.floor(raw / 2) : raw;
+    };
+    N = slots;
+    P = prob / 100;
+    costs = { scroll: cost('scroll'), clean: cost('clean'), reset: cost('reset') };
+    return true;
+}
 
-    // 初始化 DP 表 V[s][f] 與策略表 Policy[s][f]
-    // s: 成功次數, f: 失敗次數
-    V = Array(N + 1).fill(0).map(() => Array(N + 1).fill(1e15));
-    Policy = Array(N + 1).fill(0).map(() => Array(N + 1).fill(""));
-    
-    // 目標：達到 N 次成功
-    V[N][0] = 0; 
-    
-    let changed = true;
-    let iterations = 0;
-    
-    // 值迭代 (Value Iteration)
-    while (changed && iterations < 1000) {
-        changed = false;
-        let prevV00 = V[0][0]; // 記錄 (0,0) 的花費，供亞克回真參考
-        
-        for (let s = N; s >= 0; s--) {
-            for (let f = N - s; f >= 0; f--) {
-                if (s === N) continue; // 已達標，不用操作
-                
-                let bestCost = 1e15;
-                let bestAct = "";
-                
-                // 動作 1：直接衝卷 (前提是還有剩餘洞數 s + f < N)
-                if (s + f < N) {
-                    let costScroll = c_s + prob * V[s + 1][f] + (1 - prob) * V[s][f + 1];
-                    if (costScroll < bestCost) {
-                        bestCost = costScroll;
-                        bestAct = "scroll";
-                    }
-                }
-                
-                // 動作 2：使用純白卷軸洗掉1次失敗 (前提是有失敗紀錄 f > 0)
-                if (f > 0) {
-                    let costClean = c_c + V[s][f - 1];
-                    if (costClean < bestCost) {
-                        bestCost = costClean;
-                        bestAct = "clean";
-                    }
-                }
-                
-                // 動作 3：使用亞克回真全部重來 (前提是裝備已被弄髒過)
-                if (s > 0 || f > 0) {
-                    let costReset = c_r + prevV00;
-                    if (costReset < bestCost) {
-                        bestCost = costReset;
-                        bestAct = "reset";
-                    }
-                }
-                
-                // 更新狀態
-                if (Math.abs(V[s][f] - bestCost) > 1e-6) {
-                    V[s][f] = bestCost;
-                    Policy[s][f] = bestAct;
-                    changed = true;
-                }
+// ---------- 理論值：照固定策略算出期望值 ----------
+// 每次回真都從零開始，所以「一輪」= 從零開始到達標或回真為止，每輪條件相同。
+// 先算一輪的期望 [咒文(不含回真), 強化次數, 純白卷軸, 以回真結束的機率 q]，
+// 平均總量 = 一輪 / (1 - q)，平均回真次數 = q / (1 - q)。
+// isReset(s, f) 回傳 true 代表該狀態要回真
+function evaluate(isReset) {
+    const ZERO = [0, 0, 0, 0], RESET = [0, 0, 0, 1];
+    const SCROLL = [costs.scroll, 1, 0, 0], CLEAN = [costs.clean, 0, 1, 0];
+    const add = (a, b, k = 1) => a.map((x, i) => x + k * b[i]);
+    const reset = (s, f) => (s > 0 || f > 0) && isReset(s, f);
+    const V = Array.from({ length: N + 1 }, () => Array(N + 1).fill(ZERO));
+
+    for (let s = N - 1; s >= 0; s--) {
+        const full = N - s;                               // 次數用完時的失敗數
+        const X = s + 1 === N ? ZERO : V[s + 1][full - 1]; // 用完前最後一次強化成功後的狀態
+        let a, b; // a = 差一次用完 (s, full-1)；b = 用完 (s, full)
+        if (reset(s, full - 1)) {
+            a = RESET;
+            b = reset(s, full) ? RESET : add(CLEAN, RESET);
+        } else if (reset(s, full)) {
+            b = RESET;
+            a = add(add(SCROLL, X, P), RESET, 1 - P);
+        } else {
+            // a 強化失敗 → b → 純白 → 回到 a，反覆直到成功
+            a = add(add(SCROLL, CLEAN, 1 - P), X, P).map(x => x / P);
+            b = add(CLEAN, a);
+        }
+        V[s][full] = b;
+        V[s][full - 1] = a;
+        for (let f = full - 2; f >= 0; f--) {
+            V[s][f] = reset(s, f) ? RESET : add(add(SCROLL, V[s + 1][f], P), V[s][f + 1], 1 - P);
+        }
+    }
+
+    const [c, nScroll, nClean, q] = V[0][0];
+    if (q > 1 - 1e-12) return null; // 必定會被回真，永遠無法達標
+    const rounds = 1 / (1 - q);
+    return {
+        cost: c * rounds + costs.reset * q * rounds,
+        scrolls: nScroll * rounds,
+        cleans: nClean * rounds,
+        resets: q * rounds
+    };
+}
+
+// ---------- 咒文最低策略 ----------
+// 從「從不回真」開始：用目前的平均消耗當作「回真後還要花多少」，重新判斷每一格留或洗，直到不再變好
+function solveOptimal() {
+    let bestReset = Array.from({ length: N + 1 }, () => Array(N + 1).fill(false));
+    let best = evaluate(() => false);
+    for (let iter = 0; iter < 500; iter++) {
+        const R = costs.reset + best.cost; // 回真的總代價
+        const V = Array.from({ length: N + 1 }, () => Array(N + 1).fill(0));
+        const resetAt = Array.from({ length: N + 1 }, () => Array(N + 1).fill(false));
+        for (let s = N - 1; s >= 0; s--) {
+            const full = N - s;
+            const X = s + 1 === N ? 0 : V[s + 1][full - 1];
+            const loop = (costs.scroll + (1 - P) * costs.clean + P * X) / P; // 一直用純白救到成功
+            if (costs.clean + loop <= R) {
+                V[s][full - 1] = loop;
+                V[s][full] = costs.clean + loop;
+            } else {
+                V[s][full] = R;
+                resetAt[s][full] = true;
+                const keep = costs.scroll + P * X + (1 - P) * R;
+                if (keep < R || (s === 0 && full === 1)) V[s][full - 1] = keep;
+                else { V[s][full - 1] = R; resetAt[s][full - 1] = true; }
+            }
+            for (let f = full - 2; f >= 0; f--) {
+                const keep = costs.scroll + P * (s + 1 === N ? 0 : V[s + 1][f]) + (1 - P) * V[s][f + 1];
+                if (R < keep && (s > 0 || f > 0)) { V[s][f] = R; resetAt[s][f] = true; }
+                else V[s][f] = keep;
             }
         }
-        iterations++;
+        const result = evaluate((s, f) => resetAt[s][f]);
+        if (!(result && result.cost < best.cost * (1 - 1e-12))) break;
+        best = result;
+        bestReset = resetAt;
     }
-
-    // 顯示運算結果
-    document.getElementById('res_expected_cost').innerText = Math.round(V[0][0]).toLocaleString();
-    document.getElementById('result').style.display = 'block';
-    
-    // 初始化導航器
-    document.getElementById('navigator').style.display = 'block';
-    document.getElementById('nav_max_slots').innerText = N;
-    initNavigator();
+    return { result: best, resetAt: bestReset };
 }
 
-function initNavigator() {
-    currentState = { s: 0, f: 0, cost: 0 };
-    updateNavigatorUI();
+// ---------- 計算 ----------
+function runCalc() {
+    if (!readSettings()) return;
+    baseline = evaluate(() => false);
+    optimal = solveOptimal();
+
+    document.getElementById('results').style.display = 'block';
+    renderStratTable();
+    renderCompare();
 }
 
-function applyAction(actionType, outcome = null) {
-    if (actionType === 'scroll') {
-        currentState.cost += currentCosts.scroll;
-        if (outcome === 'success') currentState.s += 1;
-        else if (outcome === 'fail') currentState.f += 1;
-    } 
-    else if (actionType === 'clean') {
-        currentState.cost += currentCosts.clean;
-        currentState.f -= 1;
-    } 
-    else if (actionType === 'reset') {
-        currentState.cost += currentCosts.reset;
-        currentState.s = 0;
-        currentState.f = 0;
+function fmt(x, digits = 0) {
+    return x.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+// 決策表左上角
+function diagHeader() {
+    return `<th class="diag-cell-wrapper"><div class="diag-container"><span class="diag-top">成功次數</span><span class="diag-bottom">已用次數</span></div></th>`;
+}
+
+// safe[s][f] = true：照最低消耗策略從這個狀態繼續走，之後不會再遇到回真
+function noResetAhead() {
+    const safe = Array.from({ length: N + 1 }, () => Array(N + 1).fill(false));
+    for (let s0 = 0; s0 < N; s0++) {
+        for (let f0 = 0; f0 <= N - s0; f0++) {
+            const seen = new Set([s0 * 100 + f0]);
+            const stack = [[s0, f0]];
+            let ok = true;
+            while (stack.length && ok) {
+                const [s, f] = stack.pop();
+                if (s === N) continue;
+                if (optimal.resetAt[s][f]) { ok = false; break; }
+                const next = s + f < N ? [[s + 1, f], [s, f + 1]] : [[s, f - 1]];
+                next.forEach(([a, b]) => {
+                    if (!seen.has(a * 100 + b)) { seen.add(a * 100 + b); stack.push([a, b]); }
+                });
+            }
+            safe[s0][f0] = ok;
+        }
     }
-    updateNavigatorUI();
+    return safe;
+}
+
+function renderStratTable() {
+    const safe = noResetAhead();
+    let html = `<thead><tr>${diagHeader()}`;
+    // 欄位是成功次數 0 ~ N-1（成功 N 次就是完成，不需要決策）
+    for (let s = 0; s < N; s++) html += `<th>${s}</th>`;
+    html += `</tr></thead><tbody>`;
+    for (let t = 1; t <= N; t++) {
+        html += `<tr><td class="strat-row-header">${t}</td>`;
+        for (let s = 0; s < N; s++) {
+            const f = t - s;
+            if (s > t) html += `<td class="cell-na">-</td>`;
+            else if (optimal.resetAt[s][f]) html += `<td class="cell-reset">回真</td>`;
+            else if (safe[s][f]) html += `<td class="cell-keep">留</td>`;
+            else html += `<td class="cell-watch">觀察</td>`;
+        }
+        html += `</tr>`;
+    }
+    html += `</tbody>`;
+    document.getElementById('stratTable').innerHTML = html;
+}
+
+function renderCompare() {
+    const list = [
+        { name: '1. 從不回真<br><span style="font-size:0.85em;color:#888;">(失敗全部用純白卷軸洗)</span>', r: baseline },
+        { name: '2. 咒文最低消耗策略', r: optimal.result, best: true }
+    ];
+    const bestCost = optimal.result.cost;
+    document.getElementById('compareBody').innerHTML = list.map(item => {
+        if (!item.r) {
+            return `<tr><td style="text-align:left; padding-left:15px;">${item.name}</td>
+                <td colspan="4" style="color:#c0392b;">每一輪最後都會被回真，永遠無法達成</td></tr>`;
+        }
+        const extra = item.best ? '' : (item.r.cost - bestCost > 0.5
+            ? `<span class="val-extra">多花 ${fmt(item.r.cost - bestCost)} (+${fmt((item.r.cost / bestCost - 1) * 100, 1)}%)</span>`
+            : `<span class="val-extra" style="color:#219150;">與最低消耗相同</span>`);
+        return `<tr>
+            <td style="text-align:left; padding-left:15px;">${item.name}</td>
+            <td class="${item.best ? 'val-best' : ''}">${fmt(item.r.cost)}${extra}</td>
+            <td>${fmt(item.r.scrolls, 1)} 次</td>
+            <td>${fmt(item.r.cleans, 1)} 張</td>
+            <td>${fmt(item.r.resets, 2)} 次</td>
+        </tr>`;
+    }).join('');
 }
 
 // ==========================================
@@ -306,63 +401,15 @@ function _save24() {
         set('inp_cost_reset',  s.inp_cost_reset);
         if (s.inp_prob !== undefined) updateFailRate();
         updateDiscountDisplay();
-    } catch(e) {}
+    } catch (e) {}
 })();
 
 ['halfEvent', 'inp_slots', 'inp_prob', 'inp_cost_scroll', 'inp_cost_clean', 'inp_cost_reset'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) {
-        el.addEventListener('change', _save24);
-        el.addEventListener('input', _save24);
-    }
+    el.addEventListener('change', _save24);
+    el.addEventListener('input', _save24);
 });
-
-function updateNavigatorUI() {
-    let s = currentState.s;
-    let f = currentState.f;
-    let remain = N - (s + f);
-    
-    document.getElementById('nav_success').innerText = s;
-    document.getElementById('nav_fail').innerText = f;
-    document.getElementById('nav_remain').innerText = remain;
-    document.getElementById('nav_cost').innerText = currentState.cost.toLocaleString();
-    
-    let suggestionBox = document.getElementById('nav_suggestion');
-    let actionBox = document.getElementById('nav_actions');
-    actionBox.innerHTML = "";
-    
-    if (s === N) {
-        suggestionBox.innerHTML = "恭喜！裝備已完美衝好，目標達成！";
-        return;
-    }
-    
-    let act = Policy[s][f];
-    
-    if (act === "scroll") {
-        suggestionBox.innerHTML = "系統建議：<strong style='color:#2980b9;'>直接消耗咒文強化</strong>";
-        actionBox.innerHTML = `
-            <button class="action-btn btn-success" onclick="applyAction('scroll', 'success')">點擊紀錄：強化成功 (+1)</button>
-            <button class="action-btn btn-fail" onclick="applyAction('scroll', 'fail')">點擊紀錄：強化失敗 (+1)</button>
-        `;
-    } 
-    else if (act === "clean") {
-        suggestionBox.innerHTML = "系統建議：<strong style='color:#f39c12;'>使用 100% 純白卷軸，洗掉 1 次失敗</strong>";
-        actionBox.innerHTML = `
-            <button class="action-btn btn-clean" onclick="applyAction('clean')">點擊紀錄：已洗掉一次失敗</button>
-        `;
-    } 
-    else if (act === "reset") {
-        suggestionBox.innerHTML = "系統建議：<strong style='color:#8e44ad;'>救不回來了，使用亞克回真全部重洗</strong><br><span style='font-size:0.9rem; color:#7f8c8d; font-weight:normal;'>(因為繼續救的數學期望花費，已經比重洗更貴)</span>";
-        actionBox.innerHTML = `
-            <button class="action-btn btn-reset" onclick="applyAction('reset')">點擊紀錄：已使用回真歸零</button>
-        `;
-    } else {
-        suggestionBox.innerHTML = "發生異常，無法取得建議。";
-    }
-}
 </script>
 
 </body>
 </html>
-
-
