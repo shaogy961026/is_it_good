@@ -76,7 +76,7 @@
             </div>
             <div class="control-group">
                 <label for="compensation-price">裝備基本價格(楓幣):</label>
-                <input type="number" id="compensation-price" value="500000000" data-format-target="compensation-price-formatted">
+                <input type="number" id="compensation-price" value="500000000" placeholder="0" data-format-target="compensation-price-formatted">
                 <span class="formatted-currency" id="compensation-price-formatted"></span>
                 <p class="note">破壞後變成痕跡道具，痕跡復原時需使用的裝備價格(一件)<br>阿斯特拉輔助武器填寫 1000000000 (10億)</p>
             </div>
@@ -228,7 +228,8 @@
                 </summary>
                 <div style="padding: 12px 5px 0 5px;">
                     <p class="note" style="margin-bottom: 12px; line-height: 1.8;">
-                        啟用後可自訂每個星等的強化方式與破壞後的復原策略。<br>
+                        啟用後可自訂星力強化券的使用、每個星等的強化方式與破壞後的復原策略。<br>
+                        各項目預設為「自動選最省路線」，會選用平均花費最低的方式，也可以只指定其中幾項，其餘維持自動。<br>
                         選項依目前輸入的卷價格動態生成，若未輸入某種卷的價格，對應選項不會出現。
                     </p>
                     <div class="checkbox-group" style="margin-bottom: 12px;">
