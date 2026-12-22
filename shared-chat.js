@@ -84,7 +84,7 @@
   display:flex!important;align-items:center!important;justify-content:center!important;\
   box-shadow:0 4px 16px rgba(15,118,110,.5)!important;\
   z-index:99990!important;transition:transform .2s,box-shadow .2s!important;\
-  padding:0!important;line-height:1!important;\
+  padding:0!important;margin:0!important;line-height:1!important;\
 }\
 #chat-fab:hover{transform:scale(1.08)!important;box-shadow:0 6px 22px rgba(15,118,110,.65)!important;}\
 #chat-badge{\
@@ -130,7 +130,7 @@
 #chat-hd-r{display:flex!important;gap:6px!important;align-items:center!important;}\
 .chat-hd-btn{\
   background:rgba(255,255,255,.2)!important;border:none!important;color:#fff!important;\
-  border-radius:6px!important;padding:4px 8px!important;cursor:pointer!important;\
+  border-radius:6px!important;padding:4px 8px!important;margin:0!important;height:auto!important;cursor:pointer!important;\
   font-size:13px!important;transition:background .15s!important;line-height:1.4!important;\
   font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif!important;\
 }\
@@ -258,7 +258,7 @@
   background:#0f766e!important;color:#fff!important;border:none!important;\
   border-radius:10px!important;padding:0 14px!important;cursor:pointer!important;\
   font-size:18px!important;transition:background .15s!important;\
-  flex-shrink:0!important;height:38px!important;\
+  flex-shrink:0!important;width:auto!important;height:38px!important;margin:0!important;\
   display:flex!important;align-items:center!important;justify-content:center!important;\
 }\
 #chat-send:hover{background:#134e4a!important;}\
@@ -390,7 +390,7 @@ body{padding-bottom:88px!important;}\
   border-radius:10px!important;padding:10px 0!important;\
   font-size:14px!important;font-weight:700!important;cursor:pointer!important;\
   font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif!important;\
-  transition:background .15s!important;width:100%!important;\
+  transition:background .15s!important;width:100%!important;height:auto!important;margin:0!important;\
 }\
 #chat-disclaimer-agree:hover{background:#134e4a!important;}\
 ';
