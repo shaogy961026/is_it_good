@@ -404,6 +404,35 @@ input[type="checkbox"]:disabled + .slider { cursor: not-allowed; background-colo
     border-radius: var(--radius-md, 8px);
 }
 
+/* 修改基礎數據 */
+.base-data-notes { margin: 0 0 10px; padding-left: 20px; line-height: 1.8; }
+.base-data-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.base-data-toolbar .note { margin: 0; }
+.base-data-error { margin: 0 0 10px; font-size: 12px; color: var(--clr-danger, #dc2626); }
+.base-data-scroll { max-height: 360px; overflow: auto; border: 1px solid var(--clr-border, #e2e8f0); border-radius: var(--radius-md, 8px); }
+.base-data-scroll th, .base-data-scroll td { padding: 5px 8px; font-size: 0.85rem; }
+.base-data-scroll input { padding: 6px 8px; font-size: 14px; text-align: right; min-width: 80px; appearance: textfield; -moz-appearance: textfield; }
+.base-data-scroll input::-webkit-inner-spin-button,
+.base-data-scroll input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.base-data-scroll input[data-kind="cost"], .base-data-scroll input[data-kind="mesos"] { min-width: 140px; }
+.base-data-scroll input::placeholder { color: #94a3b8; }
+.base-data-scroll input.modified { border-color: #f59e0b; background: #fffbeb; font-weight: 600; }
+.base-data-scroll input.invalid { border-color: var(--clr-danger, #dc2626); background: #fef2f2; }
+.base-data-scroll .auto-label { display: block; font-size: 0.8em; font-weight: 400; color: var(--clr-text-muted, #64748b); }
+.base-data-scroll .base-keep.negative { color: var(--clr-danger, #dc2626); font-weight: 700; }
+.base-data-scroll .yiwan { display: block; font-size: 0.8em; color: var(--clr-text-muted, #64748b); text-align: right; }
+#base-data-badge { margin-left: 8px; color: #b45309; font-size: 0.88em; }
+.base-data-notice {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    background: #fffbeb;
+    border: 1px solid #fbbf24;
+    border-radius: var(--radius-md, 8px);
+    color: #92400e;
+    font-size: 0.9em;
+    text-align: center;
+}
+
 /* Custom Jump Grid */
 .custom-jump-grid {
     display: grid;

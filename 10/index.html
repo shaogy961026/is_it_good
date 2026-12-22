@@ -222,6 +222,46 @@
                         </div>
                     </details>
 
+                    <details id="base-data-details" style="margin-bottom: 12px;">
+                        <summary class="settings-summary">▶ 修改基礎數據（因遊戲更新造成數值與遊戲內不同時使用）<span id="base-data-badge"></span></summary>
+                        <div style="padding: 12px 5px 0 5px;">
+                            <p class="note" style="margin-bottom: 8px; line-height: 1.8;">
+                                請留意，遊戲改版且官方未公布數據時，可能造成計算機內數值與遊戲內不同。在作者更新之前，你可以先在這裡改成遊戲內的數值來計算。
+                            </p>
+                            <div class="checkbox-group" style="margin-bottom: 12px;">
+                                <input type="checkbox" id="enable-base-data">
+                                <label for="enable-base-data" style="font-weight:bold;">啟用自訂數值</label>
+                            </div>
+                            <div id="base-data-settings" class="hidden">
+                            <ul class="note base-data-notes">
+                                <li>只要填想修改的欄位，留空就是使用預設值（灰字）。修改或還原後，請重新按「開始計算/模擬」。</li>
+                                <li>請填<strong>未套用</strong>活動與 VIP 優惠的原始數值，優惠會在計算時另外套用。</li>
+                                <li>強化費用與痕跡楓幣費只套用到目前選擇的裝備等級（<strong id="base-data-level"></strong>）；機率與備用裝備數則是所有等級共用。</li>
+                            </ul>
+                            <div class="base-data-toolbar">
+                                <button type="button" id="base-data-reset" class="btn-details" disabled>↺ 還原基礎數據</button>
+                                <span id="base-data-count" class="note"></span>
+                            </div>
+                            <p id="base-data-error" class="base-data-error hidden">紅框欄位的數值無效，修正或清空後才能開始計算。維持率變成負數，代表成功率加破壞率超過 100%，請一併調整這兩個數值；另外，成功率須大於 0%，費用與裝備數須為正整數。</p>
+                            <div class="base-data-scroll">
+                                <table>
+                                    <thead><tr><th>星等</th><th>強化費用(楓幣)</th><th>成功(%)</th><th>維持(%)<span class="auto-label">自動計算</span></th><th>破壞(%)</th></tr></thead>
+                                    <tbody id="base-data-star-rows"></tbody>
+                                </table>
+                            </div>
+                            <div id="base-data-trace">
+                                <label style="display:block; margin-top:14px;">痕跡完全復原費用</label>
+                                <div class="base-data-scroll">
+                                    <table>
+                                        <thead><tr><th>破壞時的星數</th><th>需備用裝備數</th><th>痕跡楓幣費</th></tr></thead>
+                                        <tbody id="base-data-trace-rows"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            </div>
+                        </div>
+                    </details>
+
                     <details id="custom-path-details">
                 <summary class="settings-summary">
                     ▶ 手動指定強化路徑（選填）
@@ -299,6 +339,7 @@
                 </p>
             </div>
 
+            <p id="base-data-notice" class="base-data-notice hidden"></p>
             <p class="legend-note" id="legend-note"></p>
             <table id="results-table"></table>
 

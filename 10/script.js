@@ -159,6 +159,63 @@ TRACE_SUPPORTED_LEVELS.forEach(level => {
     });
 });
 
+// ── 使用者修改的基礎數據 ──
+// 只存「有修改的項目」，計算函式完全不用改：每次開始計算前先把上面的表還原成預設值，再套用修改。
+// key 格式：succ-星 / dest-星（單位 %）、equips-星、cost-等級-星、mesos-等級-星
+const BASE_DATA_KEY = 'starforceBaseDataOverrides_v1';
+const DEFAULT_BASE_DATA = JSON.parse(JSON.stringify({
+    probs: starProbabilities, costs: enhancementCosts, trace: TRACE_RECOVERY_COSTS
+}));
+const BASE_DATA_ENABLED_KEY = 'starforceBaseDataEnabled_v1';
+let g_baseDataEnabled = localStorage.getItem(BASE_DATA_ENABLED_KEY) === '1'; // 未啟用時保留填過的內容，但一律用預設值計算
+let g_baseDataOverrides = {};
+try {
+    g_baseDataOverrides = JSON.parse(localStorage.getItem(BASE_DATA_KEY)) || {};
+} catch (e) {
+    console.warn('基礎數據修改內容讀取失敗，改用預設值', e);
+}
+
+// 15★ 以下不會破壞，不開放修改破壞率
+Object.keys(g_baseDataOverrides).forEach(key => {
+    if (key.startsWith('dest-') && Number(key.slice(5)) < 15) delete g_baseDataOverrides[key];
+});
+
+function saveBaseDataOverrides() {
+    if (Object.keys(g_baseDataOverrides).length === 0) localStorage.removeItem(BASE_DATA_KEY);
+    else localStorage.setItem(BASE_DATA_KEY, JSON.stringify(g_baseDataOverrides));
+}
+
+function applyBaseDataOverrides() {
+    const o = g_baseDataEnabled ? g_baseDataOverrides : {};
+    DEFAULT_BASE_DATA.probs.forEach((def, n) => {
+        const success = o[`succ-${n}`] !== undefined ? o[`succ-${n}`] / 100 : def.success;
+        const destroy = o[`dest-${n}`] !== undefined ? o[`dest-${n}`] / 100 : def.destroy;
+        const modified = success !== def.success || destroy !== def.destroy;
+        starProbabilities[n] = modified && success + destroy <= 1 + 1e-9
+            ? { success, destroy, keep: Math.max(0, 1 - success - destroy) }
+            : { ...def };
+    });
+    Object.entries(DEFAULT_BASE_DATA.costs).forEach(([level, costs]) => {
+        enhancementCosts[level] = costs.map((cost, n) => o[`cost-${level}-${n}`] ?? cost);
+    });
+    Object.entries(DEFAULT_BASE_DATA.trace).forEach(([star, def]) => {
+        const mesos = {};
+        Object.keys(def.mesos).forEach(level => { mesos[level] = o[`mesos-${level}-${star}`] ?? def.mesos[level]; });
+        TRACE_RECOVERY_COSTS[star] = { equips: o[`equips-${star}`] ?? def.equips, mesos };
+    });
+}
+
+// 會影響指定裝備等級計算結果的修改項目
+function getBaseDataOverrideKeys(equipLevel) {
+    if (!g_baseDataEnabled) return [];
+    const hasTrace = TRACE_SUPPORTED_LEVELS.includes(String(equipLevel));
+    return Object.keys(g_baseDataOverrides).filter(key => {
+        const [kind, level] = key.split('-');
+        if (kind === 'cost' || kind === 'mesos') return level === String(equipLevel);
+        return kind !== 'equips' || hasTrace;
+    });
+}
+
 const SETTINGS_KEY = 'starforceSimulatorSettings_v6';
 
 const DEFAULT_SETTINGS = {
@@ -1221,13 +1278,14 @@ document.addEventListener('DOMContentLoaded', () => {
             : `痕跡完全復原費用參考（裝備等級 ${equipLevel}）`;
             
         const isTraceSupported = getTraceMesos(15, equipLevel, traceDiscount) !== Infinity;
+        const isCostModified = getBaseDataOverrideKeys(equipLevel).some(key => /^(cost|mesos)-/.test(key));
         let traceHtml;
         if (!isTraceSupported) {
             traceHtml = `<p style="margin:0; font-size:0.85rem; color:#888;">此裝備等級（${equipLevel}）不支援痕跡完全復原功能，計算機不會將其納入策略比較。</p>`;
         } else {
             traceHtml = `
                 <p style="margin:0 0 8px; font-size:0.82rem; color:#555; line-height:1.6;">
-                    痕跡楓幣費依官方推導方式，由目前的強化費用計算（從 12★ 衝到該星的期望費用）。合計 = 需備用裝備數 × 裝備補償價格（${compensationPrice.toLocaleString()} 楓幣）＋ 痕跡楓幣費
+                    ${isCostModified ? '' : '痕跡楓幣費依官方推導方式，由目前的強化費用計算（從 12★ 衝到該星的期望費用）。'}合計 = 需備用裝備數 × 裝備補償價格（${compensationPrice.toLocaleString()} 楓幣）＋ 痕跡楓幣費
                 </p>
                 <table class="data-table">
                     <thead>
@@ -1799,6 +1857,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     async function runSimulation() {
+        const invalidInput = document.querySelector('#base-data-details input.invalid');
+        if (g_baseDataEnabled && invalidInput) {
+            alert('「修改基礎數據」中有數值無效的欄位（紅框），請修正或清空後再開始計算。');
+            for (let el = invalidInput.closest('details'); el; el = el.parentElement.closest('details')) el.open = true;
+            invalidInput.scrollIntoView({ block: 'center' });
+            invalidInput.focus({ preventScroll: true });
+            return;
+        }
+
         if (typeof gtag === 'function') {
             gtag('event', 'click_simulation', {
                 'event_category': 'Engagement',
@@ -1816,6 +1883,11 @@ document.addEventListener('DOMContentLoaded', () => {
         await new Promise(resolve => setTimeout(resolve, 50));
 
         const equipLevel = dom.equipLevelSelect.value;
+        applyBaseDataOverrides(); // 只在開始計算時套用，計算途中修改不會影響本次結果
+        const modifiedCount = getBaseDataOverrideKeys(equipLevel).length;
+        const baseDataNotice = document.getElementById('base-data-notice');
+        baseDataNotice.textContent = `本次計算套用了你修改的 ${modifiedCount} 項基礎數據，可到「進階設定 → 修改基礎數據」取消啟用或還原。`;
+        baseDataNotice.classList.toggle('hidden', modifiedCount === 0);
         const startStar = parseInt(dom.startStarSelect.value, 10); 
         const targetStar = parseInt(dom.targetStarSelect.value, 10);
         const couponPrices = getCouponPrices();
@@ -2333,6 +2405,132 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-format-target]').forEach(input => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
     });
+
+    // ── 修改基礎數據：畫面 ──
+    const baseDataPanel = document.getElementById('base-data-details');
+    const pctText = v => String(Number((v * 100).toFixed(10))); // 消除浮點誤差，如 31.5、12.12
+
+    function getBaseDataDefault(kind, star, level) {
+        if (kind === 'succ') return pctText(DEFAULT_BASE_DATA.probs[star].success);
+        if (kind === 'dest') return pctText(DEFAULT_BASE_DATA.probs[star].destroy);
+        if (kind === 'cost') return DEFAULT_BASE_DATA.costs[level][star];
+        if (kind === 'equips') return DEFAULT_BASE_DATA.trace[star].equips;
+        return DEFAULT_BASE_DATA.trace[star].mesos[level];
+    }
+
+    function getBaseDataKey({ kind, star }) {
+        return kind === 'cost' || kind === 'mesos' ? `${kind}-${dom.equipLevelSelect.value}-${star}` : `${kind}-${star}`;
+    }
+
+    function isBaseDataValid(input) {
+        if (input.validity.badInput) return false;
+        if (input.value.trim() === '') return true;
+        const value = Number(input.value);
+        if (input.dataset.kind === 'succ') return value > 0 && value <= 100;
+        if (input.dataset.kind === 'dest') return value >= 0 && value <= 100;
+        return Number.isSafeInteger(value) && value >= 1;
+    }
+
+    // 維持率 = 100 − 成功 − 破壞（單位 %），依欄位目前內容計算；超過 100% 時為負數，內容不是數字時為 NaN
+    function getKeepPercent(row) {
+        const value = kind => {
+            const input = row.querySelector(`[data-kind="${kind}"]`);
+            return input ? Number(input.value.trim() || input.dataset.default) : 0; // 15★ 以下沒有破壞率欄位
+        };
+        return Number((100 - value('succ') - value('dest')).toFixed(8));
+    }
+
+    // 依欄位內容更新儲存的修改項目；無效的內容不會存入
+    function readBaseDataInput(input) {
+        const row = input.closest('tr');
+        const isProb = input.dataset.kind === 'succ' || input.dataset.kind === 'dest';
+        const inputs = isProb ? [...row.querySelectorAll('[data-kind="succ"], [data-kind="dest"]')] : [input];
+        const fieldsValid = inputs.every(isBaseDataValid);
+        const overTotal = fieldsValid && isProb && getKeepPercent(row) < 0;
+        const valid = fieldsValid && !overTotal;
+        inputs.forEach(el => {
+            const key = getBaseDataKey(el.dataset);
+            const text = el.value.trim();
+            const modified = valid && text !== '' && Number(text) !== Number(el.dataset.default);
+            if (modified) g_baseDataOverrides[key] = Number(text);
+            else delete g_baseDataOverrides[key];
+            el.classList.toggle('invalid', overTotal || !isBaseDataValid(el)); // 合計超過 100% 時兩格都標示
+        });
+        saveBaseDataOverrides();
+        updateBaseDataStatus();
+    }
+
+    function updateBaseDataStatus() {
+        baseDataPanel.querySelectorAll('input[data-kind]').forEach(el => {
+            const value = g_baseDataOverrides[getBaseDataKey(el.dataset)];
+            el.classList.toggle('modified', value !== undefined);
+            const yiwan = el.parentElement.querySelector('.yiwan');
+            if (yiwan) yiwan.textContent = value !== undefined ? formatYiWanFull(value) : '';
+        });
+        baseDataPanel.querySelectorAll('.base-keep').forEach(cell => {
+            const keep = getKeepPercent(cell.closest('tr'));
+            cell.textContent = Number.isNaN(keep) ? '-' : keep;
+            cell.classList.toggle('negative', keep < 0);
+        });
+        const count = Object.keys(g_baseDataOverrides).length;
+        document.getElementById('base-data-count').textContent = count > 0 ? `已修改 ${count} 項（所有裝備等級合計）` : '目前全部使用預設值';
+        document.getElementById('base-data-badge').textContent = count > 0 ? `已修改 ${count} 項${g_baseDataEnabled ? '' : '（未啟用）'}` : '';
+        document.getElementById('base-data-settings').classList.toggle('hidden', !g_baseDataEnabled);
+        document.getElementById('base-data-error').classList.toggle('hidden', !baseDataPanel.querySelector('input.invalid'));
+        document.getElementById('base-data-reset').disabled = count === 0 && !baseDataPanel.querySelector('input.invalid');
+    }
+
+    // 依目前裝備等級把已儲存的修改填回欄位（未修改的留空，以灰字顯示預設值）
+    function refreshBaseDataPanel() {
+        const level = dom.equipLevelSelect.value;
+        document.getElementById('base-data-level').textContent = `${level} 等`;
+        document.getElementById('base-data-trace').classList.toggle('hidden', !TRACE_SUPPORTED_LEVELS.includes(level));
+        baseDataPanel.querySelectorAll('input[data-kind]').forEach(el => {
+            const { kind, star } = el.dataset;
+            const def = getBaseDataDefault(kind, star, level);
+            el.closest('tr').classList.toggle('hidden', !kind.match(/equips|mesos/) && star >= DEFAULT_BASE_DATA.costs[level].length);
+            el.dataset.default = def ?? '';
+            el.placeholder = def === undefined ? '' : (typeof def === 'number' ? def.toLocaleString() : def);
+            el.value = g_baseDataOverrides[getBaseDataKey(el.dataset)] ?? '';
+            el.classList.remove('invalid');
+        });
+        updateBaseDataStatus();
+    }
+
+    function setupBaseDataPanel() {
+        const field = (kind, star, label) => {
+            // 機率欄位有小數，不使用 number 類型，避免被圖片貼上辨識（只取整數）套用
+            const type = kind === 'succ' || kind === 'dest' ? 'type="text" inputmode="decimal"' : 'type="number" min="1" step="1"';
+            const yiwan = kind === 'cost' || kind === 'mesos' ? '<span class="yiwan"></span>' : '';
+            return `<td><input ${type} data-kind="${kind}" data-star="${star}" aria-label="${star} 星${label}" autocomplete="off">${yiwan}</td>`;
+        };
+        document.getElementById('base-data-star-rows').innerHTML = DEFAULT_BASE_DATA.probs.map((p, n) => `<tr>
+            <td>${n} → ${n + 1}</td>${field('cost', n, '強化費用')}${field('succ', n, '成功率')}
+            <td class="base-keep" data-star="${n}"></td>${n >= 15 ? field('dest', n, '破壞率') : '<td>0</td>'}</tr>`).join('');
+        document.getElementById('base-data-trace-rows').innerHTML = Object.keys(DEFAULT_BASE_DATA.trace).map(star => `<tr>
+            <td>${star}★</td>${field('equips', star, '備用裝備數')}${field('mesos', star, '痕跡楓幣費')}</tr>`).join('');
+
+        baseDataPanel.addEventListener('input', e => {
+            if (e.target.dataset.kind) readBaseDataInput(e.target);
+        });
+        const enableCheckbox = document.getElementById('enable-base-data');
+        enableCheckbox.checked = g_baseDataEnabled;
+        enableCheckbox.addEventListener('change', () => {
+            g_baseDataEnabled = enableCheckbox.checked;
+            localStorage.setItem(BASE_DATA_ENABLED_KEY, g_baseDataEnabled ? '1' : '0');
+            updateBaseDataStatus();
+        });
+        document.getElementById('base-data-reset').addEventListener('click', () => {
+            if (!confirm('確定要還原基礎數據嗎？\n\n會清除你在「修改基礎數據」填寫的所有數值（包含每個裝備等級），改回預設值。\n裝備價格、星力強化券價格、活動選項等其他設定不會變動。')) return;
+            g_baseDataOverrides = {};
+            saveBaseDataOverrides();
+            refreshBaseDataPanel();
+        });
+        dom.equipLevelSelect.addEventListener('change', refreshBaseDataPanel);
+        refreshBaseDataPanel();
+    }
+
+    setupBaseDataPanel(); // 需在 setupPasteOCR 之前建立欄位，才能支援貼上圖片辨識
 
     function setupPasteOCR() {
         const numberInputs = document.querySelectorAll('input[type="number"]');
